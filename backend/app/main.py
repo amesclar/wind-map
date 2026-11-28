@@ -55,13 +55,14 @@ app = FastAPI(
 )
 
 # CORS only when explicitly configured (CORS_ORIGINS). The API uses no cookies or auth,
-# so credentials are never allowed cross-origin.
+# so credentials are never allowed cross-origin. The methods are the ones the app serves:
+# GET and POST, since the saved-location delete route was retired (SCRUM-345, SCRUM-347).
 if CORS_ORIGINS:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=CORS_ORIGINS,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
 

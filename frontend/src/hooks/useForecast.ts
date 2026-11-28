@@ -9,7 +9,8 @@ export type Selection =
 
 /**
  * Forecasts for every saved location (map markers) at the selected hour, reloaded when the
- * model, timezone or hour changes (SCRUM-115). Deleted locations are dropped with `remove`.
+ * model, timezone or hour changes (SCRUM-115). Read only: nothing adds or drops a row any more
+ * (SCRUM-344, SCRUM-345), so this hook offers no mutation (SCRUM-347).
  */
 export function useAllWeather(
   model: string,
@@ -54,13 +55,5 @@ export function useAllWeather(
     return () => controller.abort();
   }, [model, timezone, validTime, refreshSeq]);
 
-  const remove = (locationId: number) => {
-    setWeatherMap((prev) => {
-      const next = { ...prev };
-      delete next[locationId];
-      return next;
-    });
-  };
-
-  return { weatherMap, remove, loading, error };
+  return { weatherMap, loading, error };
 }
