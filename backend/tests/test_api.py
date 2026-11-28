@@ -142,10 +142,12 @@ def test_cross_origin_requests_get_no_cors_headers_by_default(client):
 
 
 def test_deleting_a_location_is_no_longer_offered(client):
-    # SCRUM-345 retired the write: the row is still listed, and the route that removed it is gone,
-    # so the request falls through to the SPA path and is refused as a method it does not serve.
+    # SCRUM-345 retired the write: the row is still listed and no DELETE route serves it. The answer
+    # to the request itself depends on the build: with a frontend present it falls through to the SPA
+    # path (405), and without one there is no matching path at all (404).
     assert [loc["id"] for loc in client.get("/api/locations").json()] != []
-    assert client.delete("/api/locations/1").status_code == 405
+    assert "/api/locations/{location_id}" not in client.app.openapi()["paths"]
+    assert client.delete("/api/locations/1").status_code in {404, 405}
 
 
 def test_nearby_location_returns_the_existing_one(client):
