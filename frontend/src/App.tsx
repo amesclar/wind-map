@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { GeocodeResult, GridWindPoint, SavedLocation, SelectedGridPoint, WeatherModelInfo } from './types';
-import { fetchAppConfig, fetchModels } from './api/client';
+import type {
+  GeocodeResult,
+  GridWindPoint,
+  SavedLocation,
+  SelectedGridPoint,
+  WeatherForecastResponse,
+  WeatherModelInfo,
+} from './types';
+import { fetchAppConfig, fetchModels, fetchPointWeather } from './api/client';
 import { DEFAULT_MODEL } from './constants';
 import { useMapSettings, useTimezone, useUnitPreferences } from './hooks/useSettings';
 import { useLocations } from './hooks/useLocations';
@@ -16,16 +23,23 @@ import { buildRefreshHint } from './utils/refreshHint';
 import {
   GOOGLE_MAP_EXPORT_DISABLED_REASON,
   GOOGLE_MAP_EXPORT_DISABLED_TOOLTIP,
+  osmRangeExportBlockedReason,
   tileLayerName,
 } from './components/mapTiles';
 import { MapExportDialog } from './components/MapExportDialog';
-import { SavedLocationsModal } from './components/SavedLocationsModal';
 import { MapSettingsModal } from './components/MapSettingsModal';
 import { PreferencesModal } from './components/PreferencesModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { QuotaWarningDialog } from './components/QuotaWarningDialog';
 
 const GEOLOCATION_TIMEOUT_MS = 4000;
+/**
+ * Session-only id for the place the search box found (SCRUM-344). Saved rows are positive, so it
+ * cannot collide with one, and it never reaches the database.
+ */
+const LOOKED_UP_LOCATION_ID = -1;
+/** A place to look at without selecting it (SCRUM-248); the map only needs its coordinates. */
+type FocusPoint = { latitude: number; longitude: number };
 /** Longest a refresh click keeps the button busy waiting for its responses (SCRUM-113). */
 const REFRESH_TIMEOUT_MS = 20_000;
 
@@ -45,7 +59,7 @@ export const App: React.FC = () => {
   const { timezone, setTimezone } = useTimezone();
   const mapSettings = useMapSettings();
   const units = useUnitPreferences();
-  const { locations, load: loadLocations, add: addLocation, remove: removeLocation } = useLocations();
+  const { locations, load: loadLocations } = useLocations();
 
   // Selected saved location or clicked map point (never both): it drives the marker highlight
   // and the map's fly-to, and the barb pop-up carries the point's own values (SCRUM-126).
@@ -53,7 +67,12 @@ export const App: React.FC = () => {
 
   // Where the map looks at startup, separate from what is selected (SCRUM-248): the app opens
   // centred on the current location, but no marker is highlighted and no pop-up opens.
-  const [focus, setFocus] = useState<SavedLocation | null>(null);
+  const [focus, setFocus] = useState<FocusPoint | null>(null);
+
+  // The place the search box found (SCRUM-344). Memory only, like the forecast hour: it is drawn
+  // and selected exactly like a saved location, but nothing is written, so a reload forgets it.
+  const [lookedUp, setLookedUp] = useState<SavedLocation | null>(null);
+  const [lookedUpWeather, setLookedUpWeather] = useState<WeatherForecastResponse | null>(null);
 
   // Selected forecast hour (null = now). Memory only: the app opens at "now" (SCRUM-127).
   const [forecastTime, setForecastTime] = useState<string | null>(null);
@@ -142,7 +161,6 @@ export const App: React.FC = () => {
     weatherLoading: allWeather.loading,
   });
 
-  const [isLocationsModalOpen, setIsLocationsModalOpen] = useState(false);
   const [isMapSettingsOpen, setIsMapSettingsOpen] = useState(false);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
@@ -159,6 +177,20 @@ export const App: React.FC = () => {
   const selectedGridPoint = useMemo<SelectedGridPoint | null>(
     () => (selection?.kind === 'point' ? { latitude: selection.latitude, longitude: selection.longitude } : null),
     [selection],
+  );
+
+  // The markers are the saved rows plus the looked-up place, whose forecast lives under its own id
+  // (SCRUM-344), so MapView needs no notion of which locations are saved.
+  const markerLocations = useMemo(() => (lookedUp ? [...locations, lookedUp] : locations), [locations, lookedUp]);
+  const markerWeather = useMemo(
+    () =>
+      lookedUp && lookedUpWeather
+        ? {
+            ...allWeather.weatherMap,
+            [LOOKED_UP_LOCATION_ID]: { ...lookedUpWeather, location_id: LOOKED_UP_LOCATION_ID },
+          }
+        : allWeather.weatherMap,
+    [allWeather.weatherMap, lookedUp, lookedUpWeather],
   );
 
   const selectSaved = useCallback((location: SavedLocation) => {
@@ -199,15 +231,8 @@ export const App: React.FC = () => {
           if (fallback) setFocus(fallback);
           return;
         }
-        try {
-          const here = await addLocation(
-            { name: 'My Current Location', latitude: position.coords.latitude, longitude: position.coords.longitude },
-            'first',
-          );
-          if (!cancelled) setFocus(here);
-        } catch {
-          if (!cancelled && fallback) setFocus(fallback);
-        }
+        // No row is written for the current position (SCRUM-344): startup only frames the map.
+        if (!cancelled) setFocus({ latitude: position.coords.latitude, longitude: position.coords.longitude });
       } catch (err) {
         console.error('Initialization error:', err);
       }
@@ -221,39 +246,42 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSelectAndAddLocation = useCallback(
-    async (result: GeocodeResult) => {
-      try {
-        const created = await addLocation({
-          name: result.name,
-          latitude: result.latitude,
-          longitude: result.longitude,
-          admin1: result.admin1,
-          country: result.country,
-        });
-        selectSaved(created);
-      } catch (err) {
-        console.error('Failed to add location:', err);
-      }
+  /** Find a place and show it (SCRUM-344): it is selected and drawn, never saved. */
+  const handleLookUpLocation = useCallback(
+    (result: GeocodeResult) => {
+      const place: SavedLocation = {
+        id: LOOKED_UP_LOCATION_ID,
+        name: result.name,
+        latitude: result.latitude,
+        longitude: result.longitude,
+        admin1: result.admin1 ?? null,
+        country: result.country ?? null,
+        is_default: false,
+      };
+      setLookedUp(place);
+      setLookedUpWeather(null);
+      selectSaved(place);
     },
-    [addLocation, selectSaved],
+    [selectSaved],
   );
 
-  const handleDeleteLocation = useCallback(
-    async (id: number) => {
-      try {
-        await removeLocation(id);
-        allWeather.remove(id);
-        // Deleting is a removal, never a selection: the highlight goes and no other
-        // location's pop-up opens (SCRUM-248).
-        if (selectedLocation?.id === id) setSelection(null);
-        if (focus?.id === id) setFocus(null);
-      } catch (err) {
-        console.error('Failed to delete location:', err);
-      }
-    },
-    [removeLocation, allWeather, selectedLocation?.id, focus?.id],
-  );
+  // The looked-up place has no saved row, so its marker's forecast comes from the point endpoint
+  // (SCRUM-344); it follows the model, timezone and forecast hour like every other marker.
+  useEffect(() => {
+    if (!lookedUp) return;
+    const controller = new AbortController();
+    fetchPointWeather(lookedUp.latitude, lookedUp.longitude, selectedModel, timezone, {
+      signal: controller.signal,
+      time: forecastTime,
+    })
+      .then((weather) => {
+        if (!controller.signal.aborted) setLookedUpWeather(weather);
+      })
+      .catch(() => {
+        // The marker keeps its placeholder barb, as a saved location's does when its load fails.
+      });
+    return () => controller.abort();
+  }, [lookedUp, selectedModel, timezone, forecastTime]);
 
   const handleGridPointSelect = useCallback((pt: GridWindPoint) => {
     setFocus(null);
@@ -274,9 +302,7 @@ export const App: React.FC = () => {
         models={models}
         selectedModel={selectedModel}
         onSelectModel={setSelectedModel}
-        savedLocationsCount={locations.length}
-        onOpenSavedLocations={() => setIsLocationsModalOpen(true)}
-        onSelectAndAddLocation={handleSelectAndAddLocation}
+        onLookUpLocation={handleLookUpLocation}
         onOpenMapSettings={() => setIsMapSettingsOpen(true)}
         mapName={tileLayerName(mapSettings.tileLayer)}
         onOpenPreferences={() => setIsPreferencesOpen(true)}
@@ -298,12 +324,12 @@ export const App: React.FC = () => {
       <main className="flex-1 flex flex-col min-h-0 w-full">
         <div className="relative flex-1 min-h-0">
           <MapView
-            locations={locations}
+            locations={markerLocations}
             selectedLocation={selectedLocation}
             focusLocation={focus}
             onZoomLevelChange={setMapZoom}
             onSelectLocation={selectSaved}
-            weatherMap={allWeather.weatherMap}
+            weatherMap={markerWeather}
             tileLayerType={mapSettings.tileLayer}
             cartoApiKey={mapSettings.cartoApiKey}
             selectedModel={selectedModel}
@@ -327,6 +353,7 @@ export const App: React.FC = () => {
             onGridQuotaExhausted={handleGridQuotaExhausted}
             onGridLoadingChange={mapExport.handleGridLoadingChange}
             refreshSeq={refreshSeq}
+            onOpenMapSettings={() => setIsMapSettingsOpen(true)}
           />
         </div>
         <ForecastTimeSelector
@@ -339,14 +366,6 @@ export const App: React.FC = () => {
         />
       </main>
 
-      <SavedLocationsModal
-        isOpen={isLocationsModalOpen}
-        onClose={() => setIsLocationsModalOpen(false)}
-        locations={locations}
-        selectedLocationId={selectedLocation?.id ?? null}
-        onSelectLocation={selectSaved}
-        onDeleteLocation={handleDeleteLocation}
-      />
 
       <MapSettingsModal
         isOpen={isMapSettingsOpen}
@@ -405,12 +424,14 @@ export const App: React.FC = () => {
         busy={mapExport.savingMap}
         timezone={timezone}
         rangeHours={mapExport.rangeHours}
+        viewportTiles={mapExport.viewportTiles}
         progress={mapExport.rangeProgress}
         error={mapExport.exportError}
         onCancelRange={mapExport.handleCancelRange}
         onSaveCaptured={mapExport.handleSaveCaptured}
         disabled={mapSettings.tileLayer === 'google_satellite'}
         disabledReason={GOOGLE_MAP_EXPORT_DISABLED_REASON}
+        rangeDisabledReason={osmRangeExportBlockedReason(mapSettings.tileLayer)}
       />
     </div>
   );

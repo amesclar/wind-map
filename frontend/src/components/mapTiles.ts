@@ -7,8 +7,9 @@ import type { MapTileLayer } from '../types';
  * draws over the dark substrate, so it stays dark.
  */
 const LIGHT_TILE_LAYERS: ReadonlySet<MapTileLayer> = new Set<MapTileLayer>([
-  'osm_standard',
   'paper_chart',
+  'chs_chart',
+  'osm_standard',
 ]);
 
 export const isLightTileLayer = (layer: MapTileLayer): boolean => LIGHT_TILE_LAYERS.has(layer);
@@ -18,10 +19,11 @@ export const isLightTileLayer = (layer: MapTileLayer): boolean => LIGHT_TILE_LAY
  * One table so the button cannot drift from the chosen layer's label.
  */
 export const TILE_LAYER_NAMES: Record<MapTileLayer, string> = {
-  osm_dark: 'OSM-Dark',
   carto_dark: 'CARTO',
-  osm_standard: 'OSM-Light',
+  osm_dark: 'OSM Dark',
+  osm_standard: 'OSM Light',
   paper_chart: 'NOAA',
+  chs_chart: 'CHS',
   seamap: 'OpenWater',
   google_satellite: 'Satellite',
 };
@@ -30,7 +32,27 @@ export const tileLayerName = (layer: MapTileLayer): string => TILE_LAYER_NAMES[l
 
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const CARTO_ATTRIBUTION = `${OSM_ATTRIBUTION} &copy; <a href="https://carto.com/attributions">CARTO</a>`;
-const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+/**
+ * The Foundation's own tiles (SCRUM-333, restored after SCRUM-301 removed them). Their terms permit
+ * "normal interactive viewing by a human ... only the tiles needed for the current viewport" and
+ * forbid pre-emptive fetching, which is exactly what a range export does: it moves the map and
+ * captures frames nobody is looking at. So the bases are an opt-in, never the default, and the
+ * range export is refused on them - the copy is the owner's (2026-11-27).
+ */
+export const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const OSM_ATTRIBUTION_TEXT = '© OpenStreetMap contributors';
+export const OSM_RANGE_EXPORT_NOTE = 'Time-lapsed exports not supported';
+export const OSM_RANGE_EXPORT_REASON =
+  'Time-lapsed exports not supported on the OpenStreetMap base maps: their terms permit current-view viewing only. Switch to CARTO, NOAA or Seamap to export a range.';
+
+/** The two OpenStreetMap bases, which carry the range-export restriction. */
+export const isOsmLayer = (layer: MapTileLayer): boolean =>
+  layer === 'osm_dark' || layer === 'osm_standard';
+
+/** Why the range mode is unavailable on this base, or undefined when it is available. */
+export const osmRangeExportBlockedReason = (layer: MapTileLayer): string | undefined =>
+  isOsmLayer(layer) ? OSM_RANGE_EXPORT_REASON : undefined;
 
 /**
  * One layer from the table. `kind` lets the mount code tell a WMS from an XYZ template and from the
@@ -83,8 +105,46 @@ export const CHART_TILE_FAILURE_NOTICE =
 export const CHART_TILE_FAILURE_THRESHOLD = 3;
 export const CHART_TILE_FAILURE_WINDOW_MS = 10_000;
 
+/**
+ * The same per-batch rule for the base map (SCRUM-302). A provider that blocks or breaks shows an
+ * empty map, which reads as a rendering bug, so the notice names the base and offers a retry.
+ */
+export const BASE_TILE_FAILURE_THRESHOLD = 3;
+export const BASE_TILE_FAILURE_WINDOW_MS = 10_000;
+
+/** "The CARTO base map is not loading — try another base map." */
+export const baseTileFailureNotice = (layer: MapTileLayer): string =>
+  `The ${tileLayerName(layer)} base map is not loading — try another base map.`;
+
 /** Coverage box the chart layer is clipped to; shared by the mount and its tests. */
 export const CHART_BOUNDS = { south: -85, west: -180, north: CHART_COVERAGE_MAX_LAT, east: -60 };
+
+/**
+ * CHS ENC chart (SCRUM-342): the Canadian counterpart to the NOAA paper chart.
+ *
+ * DFO publishes its ENC compilation as WMS under the Open Government Licence - Canada, updated
+ * weekly, so B.C. waters - which the NOAA chart stops short of at 49.6 N - get real chart ink for
+ * the first time. Measured 2026-11-28: Victoria, Nanaimo, Vancouver and Johnstone Strait all return
+ * chart tiles (143-227 KB), the response is a transparent PNG, and it carries CORS headers, so the
+ * canvas export can read it. Only EPSG:4326 answers: EPSG:3857 returns a blank tile.
+ */
+export const CHS_CHART_URL =
+  'https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/chs/ENC_MaritimeChartService/MapServer/exts/MaritimeChartService/WMSServer';
+/** Chart information, features, soundings, obstructions and aids: every layer the service offers. */
+export const CHS_CHART_LAYERS = '0,1,2,3,4,5,6,7,8,9,10,11,12';
+export const CHS_ATTRIBUTION =
+  '&copy; <a href="https://www.chs-shc.ca/">CHS</a> — contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>';
+/** Plain-text credit for the export footer and the settings note (licence condition). */
+export const CHS_ATTRIBUTION_TEXT = '© CHS — Open Government Licence – Canada';
+export const CHS_NOTICE = 'Not for navigation';
+export const CHS_COVERAGE_NOTICE =
+  'CHS coverage follows Canadian waters: where it ends, the base map shows instead. Not for navigation.';
+/**
+ * The service answers outside its extent with a blank tile near the border and with a non-PNG error
+ * further away, so requests are clipped to Canadian Pacific waters rather than left to the service.
+ */
+export const CHS_BOUNDS = { south: 47.9, west: -141, north: 56, east: -122 };
+export const CHS_TILE_CLASS = 'chs-chart-tiles';
 
 /**
  * Open Waters: Seamap as a base style (SCRUM-206). Kept as an option rather than the chart
@@ -124,6 +184,27 @@ export function chartLayerConfig(): TileLayerConfig {
       maxZoom: 19,
       crossOrigin: true,
       // No `transparent: true`: the service ignores it, and the tiles carry no alpha to give back.
+    },
+  };
+}
+
+/** WMS request for the CHS chart, clipped by the caller to `CHS_BOUNDS`. */
+export function chsChartLayerConfig(): TileLayerConfig {
+  return {
+    kind: 'wms',
+    url: CHS_CHART_URL,
+    options: {
+      layers: CHS_CHART_LAYERS,
+      format: 'image/png',
+      transparent: true,
+      version: '1.3.0',
+      // The service wants the BBOX in lat,lon order. Leaflet swaps the axes only for this exact CRS
+      // object (`this._crs === EPSG4326` in TileLayer.WMS), so the singleton must not be copied.
+      crs: L.CRS.EPSG4326,
+      attribution: CHS_ATTRIBUTION,
+      className: CHS_TILE_CLASS,
+      maxZoom: 19,
+      crossOrigin: true,
     },
   };
 }
@@ -178,15 +259,28 @@ export function resetGoogleSessionCache(): void {
  * the gradient is attenuated so their own symbols stay readable (SCRUM-203, SCRUM-206).
  */
 export function isLightBase(layer: MapTileLayer): boolean {
-  return layer === 'paper_chart' || layer === 'seamap';
+  return layer === 'paper_chart' || layer === 'chs_chart' || layer === 'seamap' || layer === 'osm_standard';
+}
+
+/** Both paper charts: the NOAA one and its Canadian counterpart (SCRUM-342). */
+export function isChartBase(layer: MapTileLayer): boolean {
+  return layer === 'paper_chart' || layer === 'chs_chart';
+}
+
+/** Why the selected chart has no data here, in that chart's own terms. */
+export function chartCoverageNotice(layer: MapTileLayer): string {
+  return layer === 'chs_chart' ? CHS_COVERAGE_NOTICE : NOAA_COVERAGE_NOTICE;
 }
 
 /** Plain-text attribution for the exported image (SCRUM-116); every provider requires it. */
 export function attributionText(layer: MapTileLayer): string {
   if (layer === 'paper_chart') return `${NOAA_ATTRIBUTION_TEXT} · ${NOAA_NOTICE}`;
+  if (layer === 'chs_chart') return `${CHS_ATTRIBUTION_TEXT} · ${CHS_NOTICE}`;
   if (layer === 'seamap') return `${SEAMAP_ATTRIBUTION_TEXT} · ${SEAMAP_NOTICE}`;
   if (layer === 'google_satellite') return GOOGLE_SATELLITE_ATTRIBUTION_TEXT;
-  return layer === 'carto_dark' ? '© OpenStreetMap contributors © CARTO' : '© OpenStreetMap contributors';
+  if (isOsmLayer(layer)) return OSM_ATTRIBUTION_TEXT;
+  // CARTO's credit is ODbL on its data, so both names are required (SCRUM-301).
+  return '© OpenStreetMap contributors © CARTO';
 }
 
 /**
@@ -207,12 +301,12 @@ export const SEAMARK_NOTICE = 'Not for navigation';
  * changed: the overlay comes back as soon as another base map is chosen.
  */
 export function seamarksShownFor(layer: MapTileLayer, seamarksVisible: boolean): boolean {
-  return seamarksVisible && layer !== 'paper_chart';
+  return seamarksVisible && !isChartBase(layer);
 }
 
 /** Why the seamark toggle is inert on the chart; shown in Map Settings and nowhere else. */
 export const SEAMARK_HIDDEN_ON_CHART =
-  "Hidden on the paper chart, which already draws NOAA's aids to navigation. Your seamark setting applies on the other base maps.";
+  "Hidden on the paper charts, which already draw the hydrographic office's aids to navigation. Your seamark setting applies on the other base maps.";
 
 /**
  * URL and options for the OpenSeaMap seamark overlay (SCRUM-175). It is an overlay, so it stays
@@ -291,11 +385,12 @@ export function nonnaLayerConfig(): TileLayerConfig {
 }
 
 /**
- * URL and options for a tile layer. CARTO uses the key-authenticated URL when a key is set.
+ * URL and options for a tile layer. CARTO uses the key-authenticated URL when a key is set; without
+ * one it builds the unkeyed URL, which CARTO answers with its `API KEY REQUIRED` tile (SCRUM-301).
  * The overloads keep the shape for a known layer, so callers do not have to re-narrow the union.
  */
 export function tileLayerConfig(
-  layer: 'paper_chart',
+  layer: 'paper_chart' | 'chs_chart',
   cartoApiKey?: string,
 ): Extract<TileLayerConfig, { kind: 'wms' }>;
 export function tileLayerConfig(
@@ -328,21 +423,29 @@ export function tileLayerConfig(
         options: { attribution: CARTO_ATTRIBUTION, subdomains: 'abcd', maxZoom: 19, crossOrigin: true },
       };
     }
-    case 'osm_dark':
-      // Same OSM tiles, darkened by the .osm-dark-tiles CSS filter.
-      return {
-        kind: 'xyz',
-        url: OSM_URL,
-        options: { attribution: OSM_ATTRIBUTION, className: 'osm-dark-tiles', maxZoom: 19, crossOrigin: true },
-      };
     case 'osm_standard':
       return {
         kind: 'xyz',
-        url: OSM_URL,
+        url: OSM_TILE_URL,
         options: { attribution: OSM_ATTRIBUTION, maxZoom: 19, crossOrigin: true },
+      };
+    case 'osm_dark':
+      return {
+        kind: 'xyz',
+        url: OSM_TILE_URL,
+        // SCRUM-301 kept this filter and its export handling precisely so the light tiles could
+        // come back dark without a second provider.
+        options: {
+          attribution: OSM_ATTRIBUTION,
+          maxZoom: 19,
+          crossOrigin: true,
+          className: 'osm-dark-tiles',
+        },
       };
     case 'paper_chart':
       return chartLayerConfig();
+    case 'chs_chart':
+      return chsChartLayerConfig();
     case 'seamap':
       return seamapLayerConfig();
     case 'google_satellite':

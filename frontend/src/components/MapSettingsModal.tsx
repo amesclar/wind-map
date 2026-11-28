@@ -2,7 +2,12 @@ import React, { useState } from 'react';
 import { X, Key, Map, ExternalLink, Check, AlertCircle, Wind, Palette, Waves, MoveRight, Anchor, Layers, Info } from 'lucide-react';
 import { MapTileLayer } from '../types';
 import {
+  CHS_ATTRIBUTION_TEXT,
+  CHS_COVERAGE_NOTICE,
+  CHS_NOTICE,
+  isChartBase,
   isLightTileLayer,
+  OSM_RANGE_EXPORT_NOTE,
   TILE_LAYER_NAMES,
   NOAA_ATTRIBUTION_TEXT,
   NOAA_COVERAGE_NOTICE,
@@ -190,7 +195,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
   const [inputKey, setInputKey] = useState(cartoApiKey);
   const [isSaved, setIsSaved] = useState(false);
   // The chart carries NOAA's own aids, so the seamark overlay is suppressed there (SCRUM-214).
-  const chartBase = tileLayer === 'paper_chart';
+  const chartBase = isChartBase(tileLayer);
   const light = isLightTileLayer(tileLayer);
   const theme = light ? LIGHT_THEME : DARK_THEME;
   // One explanation open at a time keeps the modal short even while it is being read.
@@ -246,46 +251,6 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                 <div className="space-y-2">
                   <div className="relative">
                     <label
-                      data-testid="tile-layer-osm-dark"
-                      className={`flex items-start gap-3 p-2.5 pr-9 rounded-lg border cursor-pointer transition ${theme.option}`}
-                    >
-                      <input
-                        type="radio"
-                        name="tileLayer"
-                        checked={tileLayer === 'osm_dark'}
-                        onChange={() => onChangeTileLayer('osm_dark')}
-                        className="mt-0.5 text-sky-500 focus:ring-sky-500"
-                      />
-                      <div>
-                        <div
-                          className={`text-sm font-medium ${theme.optionTitle} flex items-center gap-2`}
-                        >
-                          {TILE_LAYER_NAMES.osm_dark}
-                          <span
-                            className={`text-[10px] px-1.5 py-0.2 rounded border ${theme.badgeFree}`}
-                          >
-                            Free • No Key Needed
-                          </span>
-                        </div>
-                        {openInfo === 'osm_dark' && (
-                          <InfoPanel id="osm_dark" theme={theme}>
-                            Clean, high-contrast dark theme without any watermark or API key limits.
-                          </InfoPanel>
-                        )}
-                      </div>
-                    </label>
-                    <InfoToggle
-                      id="osm_dark"
-                      label="OSM-Dark"
-                      theme={theme}
-                      open={openInfo === 'osm_dark'}
-                      onToggle={() => toggleInfo('osm_dark')}
-                      className="absolute right-2 top-2"
-                    />
-                  </div>
-
-                  <div className="relative">
-                    <label
                       data-testid="tile-layer-carto-dark"
                       className={`flex items-start gap-3 p-2.5 pr-9 rounded-lg border cursor-pointer transition ${theme.option}`}
                     >
@@ -325,38 +290,39 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                     />
                   </div>
 
-                  <div className="relative">
-                    <label
-                      data-testid="tile-layer-osm-standard"
-                      className={`flex items-start gap-3 p-2.5 pr-9 rounded-lg border cursor-pointer transition ${theme.option}`}
-                    >
-                      <input
-                        type="radio"
-                        name="tileLayer"
-                        checked={tileLayer === 'osm_standard'}
-                        onChange={() => onChangeTileLayer('osm_standard')}
-                        className="mt-0.5 text-sky-500 focus:ring-sky-500"
-                      />
-                      <div>
-                        <div className={`text-sm font-medium ${theme.optionTitle}`}>
-                          {TILE_LAYER_NAMES.osm_standard}
+                  {/* SCRUM-333: the Foundation's own tiles, opt-in only. The note states the export
+                      limit where the base is chosen, not only in the export dialog. */}
+                  {(['osm_dark', 'osm_standard'] as const).map((osmLayer) => (
+                    <div className="relative" key={osmLayer}>
+                      <label
+                        data-testid={`tile-layer-${osmLayer.replace('_', '-')}`}
+                        className={`flex items-start gap-3 p-2.5 rounded-lg border cursor-pointer transition ${theme.option}`}
+                      >
+                        <input
+                          type="radio"
+                          name="tileLayer"
+                          checked={tileLayer === osmLayer}
+                          onChange={() => onChangeTileLayer(osmLayer)}
+                          className="mt-0.5 text-sky-500 focus:ring-sky-500"
+                        />
+                        <div>
+                          <div
+                            className={`text-sm font-medium ${theme.optionTitle} flex items-center gap-2`}
+                          >
+                            {TILE_LAYER_NAMES[osmLayer]}
+                            <span
+                              className={`text-[10px] px-1.5 py-0.2 rounded border ${theme.badgeFree}`}
+                            >
+                              Free • No Key Needed
+                            </span>
+                          </div>
+                          <div className={`text-xs ${theme.note} mt-0.5`}>
+                            {OSM_RANGE_EXPORT_NOTE} · © OpenStreetMap contributors
+                          </div>
                         </div>
-                        {openInfo === 'osm_standard' && (
-                          <InfoPanel id="osm_standard" theme={theme}>
-                            Default light road map, completely keyless.
-                          </InfoPanel>
-                        )}
-                      </div>
-                    </label>
-                    <InfoToggle
-                      id="osm_standard"
-                      label="OSM-Light"
-                      theme={theme}
-                      open={openInfo === 'osm_standard'}
-                      onToggle={() => toggleInfo('osm_standard')}
-                      className="absolute right-2 top-2"
-                    />
-                  </div>
+                      </label>
+                    </div>
+                  ))}
 
                   <div className="relative">
                     <label
@@ -399,6 +365,52 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                       theme={theme}
                       open={openInfo === 'paper_chart'}
                       onToggle={() => toggleInfo('paper_chart')}
+                      className="absolute right-2 top-2"
+                    />
+                  </div>
+
+                  {/* SCRUM-342: the Canadian counterpart, for the waters the NOAA chart has none of. */}
+                  <div className="relative">
+                    <label
+                      data-testid="tile-layer-chs-chart"
+                      className={`flex items-start gap-3 p-2.5 pr-9 rounded-lg border cursor-pointer transition ${theme.option}`}
+                    >
+                      <input
+                        type="radio"
+                        name="tileLayer"
+                        checked={tileLayer === 'chs_chart'}
+                        onChange={() => onChangeTileLayer('chs_chart')}
+                        className="mt-0.5 text-sky-500 focus:ring-sky-500"
+                      />
+                      <div>
+                        <div
+                          className={`text-sm font-medium ${theme.optionTitle} flex items-center gap-2`}
+                        >
+                          {TILE_LAYER_NAMES.chs_chart}
+                          <span
+                            className={`text-[10px] px-1.5 py-0.2 rounded border ${theme.badgeFree}`}
+                          >
+                            Free • No Key Needed
+                          </span>
+                        </div>
+                        <div className={`text-xs ${theme.note} mt-0.5`}>
+                          {CHS_ATTRIBUTION_TEXT} · {CHS_NOTICE}
+                        </div>
+                        {openInfo === 'chs_chart' && (
+                          <InfoPanel id="chs_chart" theme={theme}>
+                            The Canadian Hydrographic Service chart for B.C. waters, where the NOAA
+                            chart has none: soundings, aids to navigation and channels, updated
+                            weekly. {CHS_COVERAGE_NOTICE}
+                          </InfoPanel>
+                        )}
+                      </div>
+                    </label>
+                    <InfoToggle
+                      id="chs_chart"
+                      label="CHS"
+                      theme={theme}
+                      open={openInfo === 'chs_chart'}
+                      onToggle={() => toggleInfo('chs_chart')}
                       className="absolute right-2 top-2"
                     />
                   </div>

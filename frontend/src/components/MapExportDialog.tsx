@@ -3,12 +3,12 @@ import { X } from 'lucide-react';
 import downloadIcon from '../assets/download-icon.png';
 import { DEFAULT_JPEG_QUALITY } from '../utils/download';
 import { sanitizeExportFileName } from '../utils/mapExport';
-import { planExportRange, type RangeIntervalHours } from '../utils/exportRange';
+import { MAX_RANGE_CAPTURES, planExportTimes } from '../utils/exportRange';
 import type { PdfOrientation, PdfPageSize } from '../utils/pdfExport';
 import type { RangeProgress } from '../utils/rangeCapture';
 import { ExportFormatFields } from './ExportFormatFields';
 import { ExportModeField } from './ExportModeField';
-import { ExportRangeFields } from './ExportRangeFields';
+import { ExportTimesFields } from './ExportTimesFields';
 import { ExportRangeStatus } from './ExportRangeStatus';
 import {
   extensionFor,
@@ -32,6 +32,8 @@ interface MapExportDialogProps {
   timezone: string;
   /** Selectable hours: the current hour through the model's horizon, hour-aligned. */
   rangeHours: string[];
+  /** Base-map tiles one captured frame asks for (SCRUM-299); 0 while the map size is unknown. */
+  viewportTiles?: number;
   /** Set while a range export runs, e.g. "3 of 12". */
   progress?: RangeProgress | null;
   /** Set when a range export stops on an error. */
@@ -42,6 +44,8 @@ interface MapExportDialogProps {
   disabled?: boolean;
   /** Reason shown in warning banner when export is disabled (SCRUM-311). */
   disabledReason?: string;
+  /** Set on a base whose terms forbid a time-lapsed export (SCRUM-333); the view export stays. */
+  rangeDisabledReason?: string;
 }
 
 /**
@@ -57,12 +61,14 @@ export const MapExportDialog: React.FC<MapExportDialogProps> = ({
   busy,
   timezone,
   rangeHours,
+  viewportTiles = 0,
   progress = null,
   error = null,
   onCancelRange,
   onSaveCaptured,
   disabled = false,
   disabledReason,
+  rangeDisabledReason,
 }) => {
   const [mode, setMode] = useState<'view' | 'range'>('view');
   const [format, setFormat] = useState<MapExportFormat>('png');
@@ -70,9 +76,9 @@ export const MapExportDialog: React.FC<MapExportDialogProps> = ({
   const [pageSize, setPageSize] = useState<PdfPageSize>('letter');
   // A map view is wide, so a PDF opens on landscape (SCRUM-243); Portrait stays one click away.
   const [orientation, setOrientation] = useState<PdfOrientation>('landscape');
-  const [start, setStart] = useState<string>(rangeHours[0] ?? '');
-  const [end, setEnd] = useState<string>(rangeHours[Math.min(2, Math.max(0, rangeHours.length - 1))] ?? '');
-  const [intervalHours, setIntervalHours] = useState<RangeIntervalHours>(1);
+  // The times the user ticked (SCRUM-332). A fresh dialog starts on the first three, which is what
+  // the old default three-hour range captured.
+  const [selectedTimes, setSelectedTimes] = useState<string[]>(() => rangeHours.slice(0, 3));
   const extension = extensionFor(format);
   const [fileName, setFileName] = useState(`${fileBaseName}.${extension}`);
   const [wasOpen, setWasOpen] = useState(false);
@@ -81,11 +87,7 @@ export const MapExportDialog: React.FC<MapExportDialogProps> = ({
   useEffect(() => {
     if (isOpen && !wasOpen) {
       setFileName(`${fileBaseName}.${extension}`);
-      if (rangeHours.length > 0) {
-        setStart(rangeHours[0]);
-        setEnd(rangeHours[Math.min(2, rangeHours.length - 1)]);
-        setIntervalHours(1);
-      }
+      if (rangeHours.length > 0) setSelectedTimes(rangeHours.slice(0, 3));
     }
     setWasOpen(isOpen);
   }, [isOpen, wasOpen, fileBaseName, extension, rangeHours]);
@@ -99,19 +101,32 @@ export const MapExportDialog: React.FC<MapExportDialogProps> = ({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
+  // A base that forbids time-lapsed exports can never leave the dialog in range mode, even if the
+  // prop arrives while it is open (SCRUM-333).
+  const rangeBlocked = Boolean(rangeDisabledReason);
+  useEffect(() => {
+    if (rangeBlocked && mode === 'range') setMode('view');
+  }, [rangeBlocked, mode]);
+
+  // Times the window no longer offers are ignored rather than planned, so a window that shifts
+  // under an open dialog cannot ask for a frame outside it.
+  const chosenTimes = useMemo(
+    () => selectedTimes.filter((time) => rangeHours.includes(time)),
+    [selectedTimes, rangeHours],
+  );
+
   const plan = useMemo(
     () =>
-      planExportRange(
+      planExportTimes(
         {
-          start,
-          end,
-          intervalHours,
+          times: chosenTimes,
           windowStart: rangeHours[0] ?? '',
           windowEnd: rangeHours[rangeHours.length - 1] ?? '',
+          tilesPerFrame: viewportTiles,
         },
         timezone,
       ),
-    [start, end, intervalHours, rangeHours, timezone],
+    [chosenTimes, rangeHours, timezone, viewportTiles],
   );
 
   if (!isOpen) return null;
@@ -123,6 +138,11 @@ export const MapExportDialog: React.FC<MapExportDialogProps> = ({
 
   const rangeReady = mode === 'range' && plan.ok && !busy;
 
+  const toggleTime = (time: string) =>
+    setSelectedTimes((current) =>
+      current.includes(time) ? current.filter((t) => t !== time) : [...current, time],
+    );
+
   const exportNow = () => {
     if (mode === 'range') {
       if (plan.ok) {
@@ -132,7 +152,7 @@ export const MapExportDialog: React.FC<MapExportDialogProps> = ({
           jpegQuality,
           pageSize,
           orientation,
-          hours: plan.hours,
+          hours: plan.times,
         });
       }
       return;
@@ -181,20 +201,23 @@ export const MapExportDialog: React.FC<MapExportDialogProps> = ({
                 'Map image/PDF export is disabled on Google Maps due to licensing restrictions.'}
             </div>
           )}
-          <ExportModeField mode={mode} busy={busy} onChange={setMode} />
+          <ExportModeField
+            mode={mode}
+            busy={busy}
+            onChange={setMode}
+            rangeDisabledReason={rangeDisabledReason}
+          />
 
           {mode === 'range' && (
-            <ExportRangeFields
+            <ExportTimesFields
               rangeHours={rangeHours}
               timezone={timezone}
-              start={start}
-              end={end}
-              intervalHours={intervalHours}
+              selected={chosenTimes}
               busy={busy}
               plan={plan}
-              onStart={setStart}
-              onEnd={setEnd}
-              onInterval={setIntervalHours}
+              onToggle={toggleTime}
+              onSelectAll={() => setSelectedTimes(rangeHours.slice(0, MAX_RANGE_CAPTURES))}
+              onSelectNone={() => setSelectedTimes([])}
             />
           )}
 

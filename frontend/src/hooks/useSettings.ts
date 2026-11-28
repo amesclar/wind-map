@@ -9,11 +9,16 @@ const TILE_LAYER_IDS: readonly MapTileLayer[] = [
   'osm_dark',
   'osm_standard',
   'paper_chart',
+  'chs_chart',
   'seamap',
 ];
 
+/**
+ * Anything unknown, and any id from a version that does not have it, lands on the CARTO default.
+ * Since SCRUM-333 the OpenStreetMap ids are real again, so they hold their value.
+ */
 const parseTileLayer = (stored: string | null): MapTileLayer =>
-  TILE_LAYER_IDS.includes(stored as MapTileLayer) ? (stored as MapTileLayer) : 'osm_dark';
+  TILE_LAYER_IDS.includes(stored as MapTileLayer) ? (stored as MapTileLayer) : 'carto_dark';
 const parseApiKey = (stored: string | null) => stored ?? '';
 const serializeApiKey = (key: string) => key || null; // empty key removes it
 const parseOverlay = (stored: string | null) => stored === null || stored === 'true'; // default on

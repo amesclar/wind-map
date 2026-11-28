@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import L from 'leaflet';
 import {
   attributionText,
+  chartCoverageNotice,
+  CHS_ATTRIBUTION_TEXT,
+  CHS_BOUNDS,
+  CHS_CHART_LAYERS,
+  CHS_CHART_URL,
+  CHS_COVERAGE_NOTICE,
+  CHS_NOTICE,
+  CHS_TILE_CLASS,
   CHART_BOUNDS,
   CHART_COVERAGE_MAX_LAT,
   CHART_EDGE_NOTICE,
@@ -29,6 +37,7 @@ import {
   NONNA_OPACITY,
   NONNA_PANE,
   nonnaLayerConfig,
+  isChartBase,
   isLightBase,
   SEAMAP_ATTRIBUTION_TEXT,
   SEAMAP_MAX_NATIVE_ZOOM,
@@ -68,21 +77,20 @@ describe('seamapLayerConfig (SCRUM-206)', () => {
     expect(config.kind === 'vector' && config.attribution).toContain('OpenStreetMap');
   });
 
-  it('leaves the four existing attribution strings untouched', () => {
+  it('leaves the remaining attribution strings untouched', () => {
     expect(attributionText('paper_chart')).toBe('© NOAA Office of Coast Survey · Not for navigation');
     expect(attributionText('carto_dark')).toBe('© OpenStreetMap contributors © CARTO');
-    expect(attributionText('osm_dark')).toBe('© OpenStreetMap contributors');
-    expect(attributionText('osm_standard')).toBe('© OpenStreetMap contributors');
   });
 });
 
 describe('TILE_LAYER_NAMES (SCRUM-322, SCRUM-326)', () => {
   it('names every base map once and resolves each id to its short label', () => {
     expect(TILE_LAYER_NAMES).toEqual({
-      osm_dark: 'OSM-Dark',
       carto_dark: 'CARTO',
-      osm_standard: 'OSM-Light',
+      osm_dark: 'OSM Dark',
+      osm_standard: 'OSM Light',
       paper_chart: 'NOAA',
+      chs_chart: 'CHS',
       seamap: 'OpenWater',
       google_satellite: 'Satellite',
     });
@@ -95,8 +103,9 @@ describe('TILE_LAYER_NAMES (SCRUM-322, SCRUM-326)', () => {
 describe('isLightBase (SCRUM-206)', () => {
   it('marks both light sheets, and no dark base', () => {
     expect(isLightBase('paper_chart')).toBe(true);
+    expect(isLightBase('chs_chart')).toBe(true);
     expect(isLightBase('seamap')).toBe(true);
-    for (const layer of ['carto_dark', 'osm_dark', 'osm_standard'] as const) {
+    for (const layer of ['carto_dark', 'google_satellite'] as const) {
       expect(isLightBase(layer)).toBe(false);
     }
   });
@@ -109,10 +118,10 @@ describe('tileLayerConfig (SCRUM-92)', () => {
     expect(tileLayerConfig('carto_dark').options.attribution).toContain('CARTO');
   });
 
-  it('darkens OSM tiles only for the dark layer', () => {
-    expect(tileLayerConfig('osm_dark').options.className).toBe('osm-dark-tiles');
-    expect(tileLayerConfig('osm_standard').options.className).toBeUndefined();
-    expect(tileLayerConfig('osm_standard').url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+  it('never asks the OpenStreetMap volunteer servers for a base tile (SCRUM-301)', () => {
+    for (const layer of ['carto_dark', 'paper_chart', 'seamap', 'google_satellite'] as const) {
+      expect(tileLayerConfig(layer).url).not.toContain('tile.openstreetmap.org');
+    }
   });
 });
 
@@ -136,11 +145,11 @@ describe('seamarkLayerConfig (SCRUM-175)', () => {
 describe('seamarksShownFor (SCRUM-214)', () => {
   it('hides the overlay on the paper chart and keeps it on every other base', () => {
     expect(seamarksShownFor('paper_chart', true)).toBe(false);
-    for (const layer of ['osm_dark', 'carto_dark', 'osm_standard'] as const) {
+    for (const layer of ['carto_dark', 'seamap', 'google_satellite'] as const) {
       expect(seamarksShownFor(layer, true)).toBe(true);
     }
     // The stored toggle still decides for every base; it is only overridden on the chart.
-    expect(seamarksShownFor('osm_dark', false)).toBe(false);
+    expect(seamarksShownFor('carto_dark', false)).toBe(false);
   });
 
   it('explains why the toggle does nothing on the chart', () => {
@@ -225,10 +234,8 @@ describe('paper chart tile config (SCRUM-203)', () => {
     expect(CHART_EDGE_NOTICE).toContain('base map');
   });
 
-  it('credits NOAA with the navigation notice and leaves the other three strings unchanged', () => {
+  it('credits NOAA with the navigation notice and leaves the other strings unchanged', () => {
     expect(attributionText('paper_chart')).toBe(`${NOAA_ATTRIBUTION_TEXT} · ${NOAA_NOTICE}`);
-    expect(attributionText('osm_dark')).toBe('© OpenStreetMap contributors');
-    expect(attributionText('osm_standard')).toBe('© OpenStreetMap contributors');
     expect(attributionText('carto_dark')).toBe('© OpenStreetMap contributors © CARTO');
     expect(attributionText('google_satellite')).toBe(GOOGLE_SATELLITE_ATTRIBUTION_TEXT);
   });
@@ -287,12 +294,58 @@ describe('paper chart tile config (SCRUM-203)', () => {
     }
   });
 
-  it('never puts the dark filter on a chart or a standard layer', () => {
-    expect(tileLayerConfig('paper_chart').options.className).not.toContain('osm-dark-tiles');
-    for (const layer of ['osm_standard', 'carto_dark'] as const) {
-      expect(tileLayerConfig(layer).options.className ?? '').not.toContain('osm-dark-tiles');
+  it('never puts the CSS dark filter on a base layer (SCRUM-301)', () => {
+    for (const layer of ['carto_dark', 'paper_chart', 'google_satellite'] as const) {
+      const config = tileLayerConfig(layer) as { options?: { className?: string } };
+      expect(config.options?.className ?? '').not.toContain('osm-dark-tiles');
     }
-    expect(tileLayerConfig('osm_dark').options.className).toContain('osm-dark-tiles');
+    // Seamap is a vector style, so a CSS tile filter cannot reach it at all.
+    expect(seamapLayerConfig().kind).toBe('vector');
+  });
+});
+
+describe('CHS chart tile config (SCRUM-342)', () => {
+  it('asks for the CHS ENC service as WMS 1.3.0 in EPSG:4326', () => {
+    const chart = tileLayerConfig('chs_chart');
+    if (chart.kind !== 'wms') throw new Error('the CHS chart must be a WMS layer');
+
+    expect(chart.url).toBe(CHS_CHART_URL);
+    expect(chart.url).toContain('ENC_MaritimeChartService');
+    expect(chart.options.layers).toBe(CHS_CHART_LAYERS);
+    expect(chart.options.format).toBe('image/png');
+    expect(chart.options.transparent).toBe(true);
+    expect(chart.options.version).toBe('1.3.0');
+    // Leaflet orders the BBOX lat,lon only for this exact CRS object, and the service needs it:
+    // the same box in lon,lat order came back blank in the 2026-11-28 probes.
+    expect(chart.options.crs).toBe(L.CRS.EPSG4326);
+    expect(chart.options.crossOrigin).toBe(true);
+    expect(chart.options.className).toBe(CHS_TILE_CLASS);
+  });
+
+  it('clips to Canadian Pacific waters, south of the NOAA clip so B.C. is covered', () => {
+    expect(CHS_BOUNDS.south).toBe(47.9);
+    expect(CHS_BOUNDS.north).toBe(56);
+    expect(CHS_BOUNDS.west).toBe(-141);
+    expect(CHS_BOUNDS.east).toBe(-122);
+    expect(CHS_BOUNDS.south).toBeLessThan(CHART_COVERAGE_MAX_LAT);
+  });
+
+  it('carries the Open Government Licence credit and the navigation notice', () => {
+    expect(CHS_ATTRIBUTION_TEXT).toContain('Open Government Licence');
+    expect(attributionText('chs_chart')).toBe(`${CHS_ATTRIBUTION_TEXT} · ${CHS_NOTICE}`);
+    expect(CHS_COVERAGE_NOTICE).toContain('Not for navigation');
+    expect(chartCoverageNotice('chs_chart')).toBe(CHS_COVERAGE_NOTICE);
+    expect(chartCoverageNotice('paper_chart')).toContain('Canadian border');
+    const chart = tileLayerConfig('chs_chart');
+    expect(chart.kind === 'wms' && chart.options.attribution).toContain('Open Government Licence');
+  });
+
+  it('treats both charts alike: light sheet, chart base, seamarks suppressed', () => {
+    expect(isChartBase('paper_chart')).toBe(true);
+    expect(isChartBase('chs_chart')).toBe(true);
+    expect(isChartBase('seamap')).toBe(false);
+    expect(seamarksShownFor('chs_chart', true)).toBe(false);
+    expect(seamarksShownFor('carto_dark', true)).toBe(true);
   });
 });
 

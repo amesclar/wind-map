@@ -21,6 +21,9 @@ import {
   CHART_EDGE_PANE,
   CHART_MIN_ZOOM,
   CHART_PANE,
+  CHS_BOUNDS,
+  CHS_COVERAGE_NOTICE,
+  CHS_TILE_CLASS,
   NONNA_PANE,
 } from './mapTiles';
 import * as api from '../api/client';
@@ -49,7 +52,7 @@ const baseProps = {
   selectedLocation: null,
   onSelectLocation: () => {},
   weatherMap: {},
-  tileLayerType: 'osm_dark' as const,
+  tileLayerType: 'carto_dark' as const,
   cartoApiKey: '',
   selectedModel: 'best_match',
   windOverlayVisible: false,
@@ -328,7 +331,7 @@ describe('MapView seamark overlay (SCRUM-175)', () => {
     expect(seamarkCalls()).toHaveLength(0);
 
     // Another base honours the stored preference without a reload.
-    rerender(<MapView {...baseProps} locations={[]} tileLayerType="osm_dark" seamarksVisible />);
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" seamarksVisible />);
     await waitFor(() => expect(seamarkCalls()).toHaveLength(1));
 
     // Back on the chart the layer goes again; the preference itself is untouched.
@@ -543,6 +546,42 @@ describe('MapView chart declutter (SCRUM-211)', () => {
   });
 });
 
+describe('MapView CHS chart base (SCRUM-342)', () => {
+  const chsLayer = () => createdTileLayers.find((layer) => layer.kind === 'wms')!;
+
+  it('mounts the CHS chart over its Canadian coverage box, in EPSG:4326', () => {
+    render(<MapView {...baseProps} locations={[]} tileLayerType="chs_chart" />);
+
+    const chart = chsLayer();
+    expect(chart.url).toContain('ENC_MaritimeChartService');
+    expect(chart.options?.pane).toBe(CHART_PANE);
+    expect(chart.options?.minZoom).toBe(CHART_MIN_ZOOM);
+    // The identity of the CRS object is what makes Leaflet send a lat,lon BBOX.
+    expect(chart.options?.crs).toBe(leaflet.CRS.EPSG4326);
+    expect(chart.options?.className).toBe(CHS_TILE_CLASS);
+    const bounds = chart.options?.bounds as { getSouth: () => number; getNorth: () => number };
+    expect(bounds.getSouth()).toBe(CHS_BOUNDS.south);
+    expect(bounds.getNorth()).toBe(CHS_BOUNDS.north);
+  });
+
+  it('draws no 49.6 N rule and names Canadian coverage when the view leaves it', async () => {
+    render(<MapView {...baseProps} locations={[]} tileLayerType="chs_chart" />);
+    const map = currentMap();
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(createdPolylines.filter((line) => line.remove.mock.calls.length === 0)).toHaveLength(0);
+    // The mock view (47-49 N, 123-121 W) sits inside the CHS box, so nothing is said.
+    expect(screen.queryByTestId('chart-coverage-notice')).toBeNull();
+
+    act(() => {
+      map.bounds = { south: 37, north: 39, west: -123, east: -121 };
+      map.fire('moveend');
+    });
+    expect(screen.getByTestId('chart-coverage-notice').textContent).toBe(CHS_COVERAGE_NOTICE);
+    expect(screen.queryByTestId('chart-edge-notice')).toBeNull();
+  });
+});
+
 describe('MapView chart edge treatment (SCRUM-215)', () => {
   // The effect can be invoked twice by the test renderer; only the rule still on the map counts.
   const liveBoundary = () => createdPolylines.filter((line) => line.remove.mock.calls.length === 0);
@@ -563,7 +602,7 @@ describe('MapView chart edge treatment (SCRUM-215)', () => {
     expect(currentMap().panes[CHART_EDGE_PANE].style.zIndex).toBe('206');
     expect(currentMap().panes[CHART_EDGE_PANE].style.pointerEvents).toBe('none');
 
-    rerender(<MapView {...baseProps} locations={[]} tileLayerType="osm_dark" />);
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
     expect(boundary.remove).toHaveBeenCalled();
   });
 
@@ -603,12 +642,14 @@ describe('MapView chart edge treatment (SCRUM-215)', () => {
 describe('MapView paper chart base (SCRUM-203)', () => {
   const chartLayer = () => createdTileLayers.find((layer) => layer.kind === 'wms')!;
 
-  it('mounts a keyless substrate plus one clipped chart layer in its own pane', () => {
+  it('mounts a CARTO substrate plus one clipped chart layer in its own pane', () => {
     render(<MapView {...baseProps} locations={[]} tileLayerType="paper_chart" />);
 
+    // SCRUM-301: the substrate is the CARTO base, never the OpenStreetMap volunteer tiles.
     const substrate = createdTileLayers.find((layer) => layer.kind === 'xyz')!;
-    expect(substrate.url).toContain('tile.openstreetmap.org');
-    expect(substrate.options?.className).toBe('osm-dark-tiles');
+    expect(substrate.url).toContain('basemaps.cartocdn.com');
+    expect(substrate.url).not.toContain('tile.openstreetmap.org');
+    expect(substrate.options?.className).toBeUndefined();
 
     const chart = chartLayer();
     expect(chart.url).toContain('NOAAChartDisplay');
@@ -630,7 +671,7 @@ describe('MapView paper chart base (SCRUM-203)', () => {
     const substrate = createdTileLayers.find((layer) => layer.kind === 'xyz')!;
     const chart = chartLayer();
 
-    rerender(<MapView {...baseProps} locations={[]} tileLayerType="osm_dark" />);
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
 
     expect(substrate.remove).toHaveBeenCalled();
     expect(chart.remove).toHaveBeenCalled();
@@ -643,7 +684,7 @@ describe('MapView paper chart base (SCRUM-203)', () => {
   });
 
   it('zooms to the chart floor when the mode is selected below it, and leaves a deeper view alone', () => {
-    const { rerender } = render(<MapView {...baseProps} locations={[]} tileLayerType="osm_dark" />);
+    const { rerender } = render(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
     const map = currentMap();
 
     // The app opens around z10, where the chart would not draw at all.
@@ -652,7 +693,7 @@ describe('MapView paper chart base (SCRUM-203)', () => {
     expect(map.setZoom).toHaveBeenCalledWith(CHART_MIN_ZOOM);
 
     map.setZoom.mockClear();
-    rerender(<MapView {...baseProps} locations={[]} tileLayerType="osm_dark" />);
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
     map.zoom = CHART_MIN_ZOOM + 1;
     rerender(<MapView {...baseProps} locations={[]} tileLayerType="paper_chart" />);
     expect(map.setZoom).not.toHaveBeenCalled();
@@ -739,17 +780,17 @@ describe('MapView Seamap base (SCRUM-206)', () => {
     vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
   });
 
-  it('mounts the keyless substrate and one GL layer in the chart pane, then removes both', async () => {
+  it('mounts the CARTO substrate and one GL layer in the chart pane, then removes both', async () => {
     const { rerender } = render(<MapView {...baseProps} locations={[]} tileLayerType="seamap" />);
 
     await waitFor(() => expect(seamap.mountSeamapLayer).toHaveBeenCalledTimes(1));
     const substrate = createdTileLayers.find((layer) => layer.kind === 'xyz')!;
-    expect(substrate.url).toContain('tile.openstreetmap.org');
-    expect(substrate.options?.className).toBe('osm-dark-tiles');
+    expect(substrate.url).toContain('basemaps.cartocdn.com');
+    expect(substrate.url).not.toContain('tile.openstreetmap.org');
     // The same pane as the chart: above the base tiles, below the depth shading and the aids.
     expect(currentMap().panes[CHART_PANE].style.zIndex).toBe('205');
 
-    rerender(<MapView {...baseProps} locations={[]} tileLayerType="osm_dark" />);
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
 
     await waitFor(() => expect(glLayer.remove).toHaveBeenCalled());
     expect(unregister).toHaveBeenCalled();
@@ -757,7 +798,7 @@ describe('MapView Seamap base (SCRUM-206)', () => {
     // No GL layer is left behind and the plain base took its place.
     expect(
       createdTileLayers.filter(
-        (layer) => layer.options?.className === 'osm-dark-tiles' && layer.remove.mock.calls.length === 0,
+        (layer) => layer.options?.subdomains === 'abcd' && layer.remove.mock.calls.length === 0,
       ),
     ).toHaveLength(1);
   });
@@ -1032,7 +1073,110 @@ describe('MapView container ref (SCRUM-283)', () => {
     const badge = screen.getByTestId('google-maps-badge');
     expect(badge.querySelector('img')?.getAttribute('alt')).toBe('Google');
 
-    rerender(<MapView {...baseProps} locations={[]} tileLayerType="osm_dark" />);
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
     expect(screen.queryByTestId('google-maps-badge')).toBeNull();
+  });
+});
+
+// SCRUM-302: a provider that refuses or breaks used to look like a rendering bug.
+describe('base map failure notice (SCRUM-302)', () => {
+  const baseLayerMock = () => {
+    const layers = createdTileLayers.filter(
+      (layer) => layer.kind === 'xyz' && layer.options?.pane !== 'seamarkPane',
+    );
+    return layers[layers.length - 1];
+  };
+
+  const failBatch = () => {
+    act(() => {
+      const base = baseLayerMock();
+      base.fire('tileerror');
+      base.fire('tileerror');
+      base.fire('tileerror');
+      // The load that follows an outage's failed tiles must not hide the notice again.
+      base.fire('load');
+    });
+  };
+
+  it('names the base map after a failed batch, with both actions', () => {
+    const onOpenMapSettings = vi.fn();
+    render(
+      <MapView
+        {...baseProps}
+        locations={[]}
+        tileLayerType="carto_dark"
+        onOpenMapSettings={onOpenMapSettings}
+      />,
+    );
+
+    failBatch();
+
+    const notice = screen.getByTestId('base-tile-error-notice');
+    expect(notice.textContent).toContain('CARTO');
+    expect(notice.textContent).toContain('not loading');
+
+    fireEvent.click(screen.getByTestId('base-open-settings'));
+    expect(onOpenMapSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a single stray tile', () => {
+    render(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
+
+    act(() => {
+      baseLayerMock().fire('tileerror');
+      baseLayerMock().fire('load');
+    });
+
+    expect(screen.queryByTestId('base-tile-error-notice')).toBeNull();
+  });
+
+  it('clears on a clean batch and stays dismissed until the next failure', () => {
+    render(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
+
+    failBatch();
+    expect(screen.getByTestId('base-tile-error-notice')).toBeTruthy();
+
+    // A recovered service clears it without the user doing anything.
+    act(() => baseLayerMock().fire('load'));
+    expect(screen.queryByTestId('base-tile-error-notice')).toBeNull();
+
+    failBatch();
+    fireEvent.click(screen.getByTestId('base-dismiss'));
+    expect(screen.queryByTestId('base-tile-error-notice')).toBeNull();
+  });
+
+  it('rebuilds the base layer when Retry is clicked', () => {
+    render(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />);
+    const before = createdTileLayers.length;
+    failBatch();
+
+    fireEvent.click(screen.getByTestId('base-retry'));
+
+    expect(createdTileLayers.length).toBe(before + 1);
+    expect(screen.queryByTestId('base-tile-error-notice')).toBeNull();
+  });
+
+  it('clears on a base change and leaves the chart notice alone', () => {
+    const { rerender } = render(
+      <MapView {...baseProps} locations={[]} tileLayerType="carto_dark" />,
+    );
+    failBatch();
+    expect(screen.getByTestId('base-tile-error-notice')).toBeTruthy();
+
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="paper_chart" />);
+    expect(screen.queryByTestId('base-tile-error-notice')).toBeNull();
+
+    // The chart's own failures belong to its own notice (SCRUM-217), never the base one.
+    const chart = createdTileLayers.find(
+      (layer) => layer.kind === 'wms' && layer.url?.includes('NOAAChartDisplay'),
+    )!;
+    act(() => {
+      chart.fire('tileerror');
+      chart.fire('tileerror');
+      chart.fire('tileerror');
+      chart.fire('load');
+    });
+    expect(screen.getByTestId('chart-tile-error-notice')).toBeTruthy();
+    expect(screen.queryByTestId('base-tile-error-notice')).toBeNull();
   });
 });

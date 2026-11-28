@@ -38,12 +38,20 @@ import { saveRangeImages, saveRangePdf } from './utils/rangeOutput';
 import { buildWindColorScale } from './utils/windColorScale';
 import { formatQuotaReset } from './components/QuotaWarningDialog';
 
-// The drawer's per-selection forecast calls are gone (SCRUM-126), so the app must not need
-// fetchWeather/fetchPointWeather at all.
+// A three-frame range export waits 750 ms between frames (SCRUM-332), and jsdom on a loaded CI
+// runner stretches that plus its readiness polls well past the 5 s these waits used to allow, so one
+// range test failed on a rerun (SCRUM-336).
+const RANGE_EXPORT_WAIT_MS = 15_000;
+// Vitest's default 5 s test timeout is shorter than the paced export itself, so a range test could
+// time out before any of its waits elapsed (SCRUM-336).
+const RANGE_TIMEOUT_MS = 20_000;
+const itRange = (name: string, fn: () => Promise<void>) => it(name, fn, RANGE_TIMEOUT_MS);
+
+// Only the looked-up place needs a per-point forecast (SCRUM-344); the saved markers come from
+// fetchAllWeather, so fetchWeather stays unused.
 vi.mock('./api/client', () => ({
   fetchLocations: vi.fn(),
-  addLocation: vi.fn(),
-  deleteLocation: vi.fn(),
+  fetchPointWeather: vi.fn(),
   fetchModels: vi.fn(),
   fetchModelAvailability: vi.fn(),
   fetchAllWeather: vi.fn(),
@@ -112,16 +120,17 @@ describe('App map integration (SCRUM-126)', () => {
     localStorage.removeItem(STORAGE_KEYS.tileLayer);
     render(<App />);
 
+    // SCRUM-301: CARTO is the base a fresh browser starts on.
     await waitFor(() =>
-      expect(screen.getByTestId('map-settings-button').textContent).toContain('OSM-Dark'),
+      expect(screen.getByTestId('map-settings-button').textContent).toContain('CARTO'),
     );
 
     fireEvent.click(screen.getByTestId('map-settings-button'));
-    const carto = screen.getByTestId('tile-layer-carto-dark').querySelector('input')!;
-    fireEvent.click(carto);
+    const chart = screen.getByTestId('tile-layer-paper-chart').querySelector('input')!;
+    fireEvent.click(chart);
 
     await waitFor(() =>
-      expect(screen.getByTestId('map-settings-button').textContent).toContain('CARTO'),
+      expect(screen.getByTestId('map-settings-button').textContent).toContain('NOAA'),
     );
     localStorage.removeItem(STORAGE_KEYS.tileLayer);
   });
@@ -194,7 +203,7 @@ describe('App map integration (SCRUM-126)', () => {
     expect(mapWrapper.className.split(/\s+/)).toContain('isolate');
   });
 
-  it('centres on the current location without selecting it (SCRUM-248)', async () => {
+  it('centres on the current location without selecting or saving it (SCRUM-248, SCRUM-344)', async () => {
     Object.defineProperty(globalThis.navigator, 'geolocation', {
       value: {
         getCurrentPosition: (ok: (position: unknown) => void) =>
@@ -203,14 +212,6 @@ describe('App map integration (SCRUM-126)', () => {
       configurable: true,
       writable: true,
     });
-    const here = makeLocation({
-      id: 3,
-      name: 'My Current Location',
-      latitude: 48.1,
-      longitude: -122.4,
-      is_default: false,
-    });
-    vi.mocked(api.addLocation).mockResolvedValue(here);
 
     render(<App />);
 
@@ -221,10 +222,10 @@ describe('App map integration (SCRUM-126)', () => {
         expect.any(Object),
       ),
     );
-    await waitFor(() => expect(markerAt(48.1, -122.4)).toBeDefined());
-    expect(markerAt(48.1, -122.4)!.openPopup).not.toHaveBeenCalled();
-    expect(iconHtml(markerAt(48.1, -122.4))).not.toContain('scale-110');
+    // Startup frames the map only: no marker is drawn there and nothing is written (SCRUM-344).
+    expect(markerAt(48.1, -122.4)).toBeUndefined();
     expect(markerAt(oak.latitude, oak.longitude)!.openPopup).not.toHaveBeenCalled();
+    expect('addLocation' in api).toBe(false);
   });
 
   it('shows the feedback button only when the server enables it, and opens the form (SCRUM-179)', async () => {
@@ -265,18 +266,6 @@ describe('App map integration (SCRUM-126)', () => {
     expect(screen.queryByTestId('quota-warning')).toBeNull();
   });
 
-  it('selects a location from the saved-locations modal', async () => {
-    render(<App />);
-    await waitFor(() => expect(markerAt(seattle.latitude, seattle.longitude)).toBeDefined());
-
-    fireEvent.click(screen.getAllByTitle('List saved locations')[0]);
-    fireEvent.click(await screen.findByText('Seattle, WA'));
-
-    await waitFor(() => expect(iconHtml(markerAt(seattle.latitude, seattle.longitude))).toContain('scale-110'));
-    expect(iconHtml(markerAt(oak.latitude, oak.longitude))).not.toContain('scale-110');
-    expect(markerAt(seattle.latitude, seattle.longitude)!.openPopup).toHaveBeenCalledTimes(1);
-  });
-
   it('selects a saved location when its map marker is clicked', async () => {
     render(<App />);
     await waitFor(() => expect(markerAt(seattle.latitude, seattle.longitude)).toBeDefined());
@@ -314,8 +303,7 @@ describe('App map integration (SCRUM-126)', () => {
     const marker = await clickGridPoint(gridPoint);
     await waitFor(() => expect(iconHtml(marker)).toContain('data-selected="true"'));
 
-    fireEvent.click(screen.getAllByTitle('List saved locations')[0]);
-    fireEvent.click(await screen.findByText('Seattle, WA'));
+    markerAt(seattle.latitude, seattle.longitude)!.fire('click');
 
     await waitFor(() => expect(iconHtml(marker)).toContain('data-selected="false"'));
     expect(iconHtml(markerAt(seattle.latitude, seattle.longitude))).toContain('scale-110');
@@ -466,20 +454,20 @@ describe('App map integration (SCRUM-126)', () => {
     expect(vi.mocked(saveMapPdf)).toHaveBeenCalledTimes(1);
   });
 
-  it('captures one frame per hour for a range, saves one ZIP and restores the hour (SCRUM-155, SCRUM-156)', async () => {
+  itRange('captures one frame per hour for a range, saves one ZIP and restores the hour (SCRUM-155, SCRUM-156)', async () => {
     render(<App />);
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
 
     fireEvent.click(screen.getByTitle('Export map image'));
     fireEvent.click(screen.getByRole('radio', { name: /^Range/ }));
-    const start = (screen.getByLabelText('Start') as HTMLSelectElement).value;
-    const end = new Date(Date.parse(start) + 2 * 3_600_000).toISOString();
-    fireEvent.change(screen.getByLabelText('End'), { target: { value: end } });
-
-    expect(screen.getByTestId('range-summary').textContent).toMatch(/^3 captures from /);
+    // The dialog opens on the forecast window's first three times (SCRUM-332).
+    expect(screen.getByTestId('range-summary').textContent).toMatch(/^3 captures: /);
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
-    await waitFor(() => expect(vi.mocked(saveRangeImages)).toHaveBeenCalledTimes(1));
+    // Two 750 ms pace gaps sit between the three frames (SCRUM-332).
+    await waitFor(() => expect(vi.mocked(saveRangeImages)).toHaveBeenCalledTimes(1), {
+      timeout: RANGE_EXPORT_WAIT_MS,
+    });
     const [frames, options] = vi.mocked(saveRangeImages).mock.calls[0];
     expect(frames).toHaveLength(3);
     expect(options).toEqual({
@@ -498,11 +486,13 @@ describe('App map integration (SCRUM-126)', () => {
     expect(contents.every((content) => content.fileName.startsWith('best_match_'))).toBe(true);
 
     // Back on the live hour that was showing before the export.
-    await waitFor(() => expect(vi.mocked(api.fetchWindGrid).mock.calls.at(-1)?.[0].time).toBeNull());
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(vi.mocked(api.fetchWindGrid).mock.calls.at(-1)?.[0].time).toBeNull(), {
+      timeout: RANGE_EXPORT_WAIT_MS,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: RANGE_EXPORT_WAIT_MS });
   });
 
-  it('saves a range as one multi-page PDF with the chosen page size (SCRUM-156)', async () => {
+  itRange('saves a range as one multi-page PDF with the chosen page size (SCRUM-156)', async () => {
     render(<App />);
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
 
@@ -513,7 +503,9 @@ describe('App map integration (SCRUM-126)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Landscape' }));
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
-    await waitFor(() => expect(vi.mocked(saveRangePdf)).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(vi.mocked(saveRangePdf)).toHaveBeenCalledTimes(1), {
+      timeout: RANGE_EXPORT_WAIT_MS,
+    });
     const [frames, options] = vi.mocked(saveRangePdf).mock.calls[0];
     expect(frames).toHaveLength(3);
     expect(options).toEqual({
@@ -523,10 +515,10 @@ describe('App map integration (SCRUM-126)', () => {
       orientation: 'landscape',
     });
     expect(vi.mocked(saveRangeImages)).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: RANGE_EXPORT_WAIT_MS });
   });
 
-  it('stops a range on cancel, downloads nothing and restores the original hour (SCRUM-155)', async () => {
+  itRange('stops a range on cancel, downloads nothing and restores the original hour (SCRUM-155)', async () => {
     vi.mocked(captureMapCanvas).mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve({ width: 10, height: 10 } as unknown as HTMLCanvasElement), 50)),
     );
@@ -539,13 +531,18 @@ describe('App map integration (SCRUM-126)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Stop capturing' }));
 
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop capturing' })).toBeNull());
+    // The abort is noticed after the frame in progress, which sits behind the 750 ms pace gap.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop capturing' })).toBeNull(), {
+      timeout: RANGE_EXPORT_WAIT_MS,
+    });
     expect(vi.mocked(saveRangeImages)).not.toHaveBeenCalled();
     expect(vi.mocked(saveRangePdf)).not.toHaveBeenCalled();
-    await waitFor(() => expect(vi.mocked(api.fetchWindGrid).mock.calls.at(-1)?.[0].time).toBeNull());
+    await waitFor(() => expect(vi.mocked(api.fetchWindGrid).mock.calls.at(-1)?.[0].time).toBeNull(), {
+      timeout: RANGE_EXPORT_WAIT_MS,
+    });
   });
 
-  it('names a failing range hour, offers the captured frames and restores the hour (SCRUM-155)', async () => {
+  itRange('names a failing range hour, offers the captured frames and restores the hour (SCRUM-155)', async () => {
     vi.mocked(captureMapCanvas)
       .mockResolvedValueOnce({ width: 10, height: 10 } as unknown as HTMLCanvasElement)
       .mockRejectedValueOnce(new Error('canvas failed'));
@@ -556,15 +553,22 @@ describe('App map integration (SCRUM-126)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Range/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
-    const error = await screen.findByTestId('range-error');
+    await waitFor(() => expect(screen.getByTestId('range-error')).toBeTruthy(), {
+      timeout: RANGE_EXPORT_WAIT_MS,
+    });
+    const error = screen.getByTestId('range-error');
     expect(error.textContent).toContain('Could not capture');
     expect(error.textContent).toContain('canvas failed');
     expect(vi.mocked(saveRangeImages)).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save captured frames (1)' }));
-    await waitFor(() => expect(vi.mocked(saveRangeImages)).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(vi.mocked(saveRangeImages)).toHaveBeenCalledTimes(1), {
+      timeout: RANGE_EXPORT_WAIT_MS,
+    });
     expect(vi.mocked(saveRangeImages).mock.calls[0][0]).toHaveLength(1);
-    await waitFor(() => expect(vi.mocked(api.fetchWindGrid).mock.calls.at(-1)?.[0].time).toBeNull());
+    await waitFor(() => expect(vi.mocked(api.fetchWindGrid).mock.calls.at(-1)?.[0].time).toBeNull(), {
+      timeout: RANGE_EXPORT_WAIT_MS,
+    });
   });
 
   it('fetches every saved location once on initial load (SCRUM-92)', async () => {
@@ -603,25 +607,7 @@ describe('App map integration (SCRUM-126)', () => {
     expect(L.marker.mock.calls.length).toBe(markerCalls);
   });
 
-  it('clears the selection when the selected location is deleted (SCRUM-248)', async () => {
-    vi.mocked(api.deleteLocation).mockResolvedValue(undefined);
-    render(<App />);
-    await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
-
-    markerAt(oak.latitude, oak.longitude)!.fire('click');
-    await waitFor(() => expect(iconHtml(markerAt(oak.latitude, oak.longitude))).toContain('scale-110'));
-
-    fireEvent.click(screen.getAllByTitle('List saved locations')[0]);
-    fireEvent.click(await screen.findByLabelText('Remove Oak Harbor, WA'));
-
-    await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)!.remove).toHaveBeenCalled());
-    // Deleting never selects the location that becomes first.
-    expect(iconHtml(markerAt(seattle.latitude, seattle.longitude))).not.toContain('scale-110');
-    expect(markerAt(seattle.latitude, seattle.longitude)!.openPopup).not.toHaveBeenCalled();
-    expect(api.deleteLocation).toHaveBeenCalledWith(1);
-  });
-
-  it('adds a location from the search box and selects it (SCRUM-92)', async () => {
+  it('looks a searched place up and selects it without saving it (SCRUM-344)', async () => {
     const geocode = {
       name: 'Miami',
       latitude: 25.7617,
@@ -630,29 +616,36 @@ describe('App map integration (SCRUM-126)', () => {
       country: 'United States',
       display_name: 'Miami, Florida, United States',
     };
-    const savedMiami = makeLocation({
-      id: 3,
-      name: 'Miami',
-      latitude: geocode.latitude,
-      longitude: geocode.longitude,
-      admin1: 'Florida',
-      is_default: false,
-    });
     vi.mocked(api.searchGeocode).mockResolvedValue([geocode]);
-    vi.mocked(api.addLocation).mockResolvedValue(savedMiami);
+    vi.mocked(api.fetchPointWeather).mockResolvedValue(
+      makeForecast({
+        location_id: -1,
+        location_name: 'Miami',
+        latitude: geocode.latitude,
+        longitude: geocode.longitude,
+      }),
+    );
 
     render(<App />);
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
 
-    const input = screen.getByPlaceholderText('Add location (e.g. Seattle, Paris)...');
+    const input = screen.getByPlaceholderText('Find location (e.g. Seattle, Paris)...');
     fireEvent.change(input, { target: { value: 'Miami' } });
     fireEvent.click(await screen.findByText('Miami'));
 
     await waitFor(() => expect(iconHtml(markerAt(geocode.latitude, geocode.longitude))).toContain('scale-110'));
     expect(markerAt(geocode.latitude, geocode.longitude)!.openPopup).toHaveBeenCalledTimes(1);
-    expect(api.addLocation).toHaveBeenCalledTimes(1);
-    // Selecting a location no longer triggers a per-location forecast request (SCRUM-126).
+    // Its pop-up comes from the point endpoint, and the saved rows are still the only ones listed.
+    expect(api.fetchPointWeather).toHaveBeenCalledWith(
+      geocode.latitude,
+      geocode.longitude,
+      'best_match',
+      'America/Los_Angeles',
+      expect.objectContaining({ time: null }),
+    );
     expect(api.fetchAllWeather).toHaveBeenCalledTimes(1);
+    // Saving is not merely unused: it is gone from the client (SCRUM-344).
+    expect('addLocation' in api).toBe(false);
   });
 
   it('shows saved-location popups in the selected units (SCRUM-92)', async () => {

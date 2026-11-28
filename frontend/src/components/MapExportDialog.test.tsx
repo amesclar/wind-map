@@ -36,6 +36,9 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof MapExportDi
 
 const fileName = () => (screen.getByTestId('export-file-name') as HTMLInputElement).value;
 const openRange = () => fireEvent.click(screen.getByRole('radio', { name: /^Range/ }));
+/** The checkbox for one of the window's times (SCRUM-332). */
+const tickTime = (time: string) =>
+  fireEvent.click(screen.getByTestId(`export-time-${time}`).querySelector('input')!);
 
 describe('MapExportDialog (SCRUM-117, SCRUM-162)', () => {
   it('is titled "Download map image" with the download artwork in its header', () => {
@@ -175,8 +178,9 @@ describe('MapExportDialog range mode (SCRUM-155)', () => {
 
     openRange();
     expect(screen.getByTestId('range-summary').textContent).toBe(
-      '3 captures from Mon 14:00 to Mon 16:00 PST',
+      '3 captures: Mon 14:00, Mon 15:00, Mon 16:00 PST',
     );
+    expect(screen.getByTestId('export-times-count').textContent).toContain('3 of 5 chosen');
     expect(screen.queryByLabelText('File name')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
@@ -191,15 +195,15 @@ describe('MapExportDialog range mode (SCRUM-155)', () => {
     });
   });
 
-  it('follows the interval and the end hour the user picks', () => {
+  it('captures exactly the times the user ticks, allowing a gap', () => {
     const props = renderDialog();
 
     openRange();
-    fireEvent.change(screen.getByLabelText('End'), { target: { value: RANGE_HOURS[4] } });
-    fireEvent.change(screen.getByLabelText('Interval'), { target: { value: '2' } });
+    tickTime(RANGE_HOURS[1]); // untick the middle
+    tickTime(RANGE_HOURS[4]); // tick a later one
 
     expect(screen.getByTestId('range-summary').textContent).toBe(
-      '3 captures from Mon 14:00 to Mon 18:00 PST',
+      '3 captures: Mon 14:00, Mon 16:00, Mon 18:00 PST',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
@@ -208,38 +212,88 @@ describe('MapExportDialog range mode (SCRUM-155)', () => {
     );
   });
 
-  it('uses a singular summary for one capture', () => {
+  it('selects every time and clears them again', () => {
+    const props = renderDialog();
+    openRange();
+
+    fireEvent.click(screen.getByTestId('export-times-all'));
+    expect(screen.getByTestId('export-times-count').textContent).toContain('5 of 5 chosen');
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    expect(props.onExport).toHaveBeenCalledWith(
+      expect.objectContaining({ hours: RANGE_HOURS }),
+    );
+
+    fireEvent.click(screen.getByTestId('export-times-none'));
+    expect(screen.getByRole('alert').textContent).toBe('Choose at least one time to capture.');
+  });
+
+  it('uses a singular summary for one time', () => {
     renderDialog();
     openRange();
-    fireEvent.change(screen.getByLabelText('Interval'), { target: { value: '12' } });
+    fireEvent.click(screen.getByTestId('export-times-none'));
+    tickTime(RANGE_HOURS[0]);
 
     expect(screen.getByTestId('range-summary').textContent).toBe(
       '1 capture at Mon 14:00 PST',
     );
   });
 
-  it('rejects an end before the start and keeps Export disabled', () => {
+  it('refuses an empty selection and keeps Export disabled', () => {
     renderDialog();
     openRange();
 
-    fireEvent.change(screen.getByLabelText('End'), { target: { value: RANGE_HOURS[0] } });
+    fireEvent.click(screen.getByTestId('export-times-none'));
 
-    expect(screen.getByRole('alert').textContent).toBe('The end hour must be after the start hour.');
+    expect(screen.getByRole('alert').textContent).toBe('Choose at least one time to capture.');
     const button = screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
   });
 
-  it('explains the 24-capture cap instead of capturing', () => {
-    const hours = Array.from({ length: 30 }, (_, i) =>
+  // SCRUM-334: the shortcut selects what one export may capture, and says so on a longer window.
+  describe('All shortcut on a window longer than the cap (SCRUM-334)', () => {
+    /** 30 hourly times: more than the 24-capture cap, so All cannot select everything. */
+    const LONG_HOURS = Array.from({ length: 30 }, (_, i) =>
       new Date(Date.UTC(2026, 10, 23, 22 + i)).toISOString(),
     );
-    renderDialog({ rangeHours: hours });
-    openRange();
-    fireEvent.change(screen.getByLabelText('End'), { target: { value: hours[29] } });
+    const exportButton = () => screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement;
 
-    expect(screen.getByRole('alert').textContent).toContain('Too many captures (30)');
-    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true);
+    it('selects only the first 24 times and leaves them exportable', () => {
+      const props = renderDialog({ rangeHours: LONG_HOURS });
+      openRange();
+
+      const all = screen.getByTestId('export-times-all');
+      expect(all.textContent).toBe('First 24');
+      fireEvent.click(all);
+
+      const count = screen.getByTestId('export-times-count').textContent ?? '';
+      expect(count).toContain('24 of 30 chosen');
+      expect(count).toContain('up to 24 per export');
+      expect(screen.getByTestId('range-summary').textContent).toContain('24 captures');
+      expect(exportButton().disabled).toBe(false);
+
+      fireEvent.click(exportButton());
+      expect(props.onExport).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: 'range', hours: LONG_HOURS.slice(0, 24) }),
+      );
+    });
+
+    it('still explains the cap when a 25th time is ticked by hand', () => {
+      renderDialog({ rangeHours: LONG_HOURS });
+      openRange();
+      fireEvent.click(screen.getByTestId('export-times-all'));
+      tickTime(LONG_HOURS[24]);
+
+      expect(screen.getByRole('alert').textContent).toContain('Too many captures (25)');
+      expect(exportButton().disabled).toBe(true);
+    });
+
+    it('keeps the plain All label on a window within the cap', () => {
+      renderDialog();
+      openRange();
+
+      expect(screen.getByTestId('export-times-all').textContent).toBe('All');
+    });
   });
 
   it('shows progress with the hour being captured and stops through Cancel', () => {
@@ -319,5 +373,67 @@ describe('MapExportDialog range mode (SCRUM-155)', () => {
     const button = screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('title')).toContain('export is disabled on Google Maps');
+  });
+});
+
+describe('MapExportDialog tile budget (SCRUM-299)', () => {
+  /** A full day of hourly captures: the largest range the capture cap allows. */
+  const HOURS_24 = Array.from({ length: 24 }, (_, index) =>
+    new Date(Date.parse('2026-11-23T22:00:00.000Z') + index * 3_600_000).toISOString(),
+  );
+  const exportButton = () => screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement;
+  const chooseFullDay = () => {
+    openRange();
+    fireEvent.click(screen.getByTestId('export-times-all'));
+  };
+
+  it('refuses a full-day range on a 4K window and says why', () => {
+    renderDialog({ rangeHours: HOURS_24, viewportTiles: 135 });
+    chooseFullDay();
+
+    expect(screen.getByTestId('range-summary').textContent).toContain('Too many tiles (3,240)');
+    expect(exportButton().disabled).toBe(true);
+  });
+
+  it('allows the same full-day range on a 1080p window', () => {
+    renderDialog({ rangeHours: HOURS_24, viewportTiles: 40 });
+    chooseFullDay();
+
+    expect(screen.getByTestId('range-summary').textContent).toContain('24 captures');
+    expect(exportButton().disabled).toBe(false);
+  });
+});
+
+// SCRUM-333: the OpenStreetMap terms permit current-view viewing only, so the range mode is refused.
+describe('MapExportDialog range export on OpenStreetMap bases (SCRUM-333)', () => {
+  const REASON =
+    'Time-lapsed exports not supported on the OpenStreetMap base maps: their terms permit current-view viewing only. Switch to CARTO, NOAA or Seamap to export a range.';
+  const rangeRadio = () => screen.getByRole('radio', { name: /^Range/ }) as HTMLButtonElement;
+  const viewRadio = () => screen.getByRole('radio', { name: /^Current view/ }) as HTMLButtonElement;
+
+  it('disables the range mode and says why, leaving the view export alone', () => {
+    renderDialog({ rangeDisabledReason: REASON });
+
+    expect(rangeRadio().disabled).toBe(true);
+    expect(rangeRadio().getAttribute('title')).toContain('Time-lapsed exports');
+    expect(screen.getByTestId('export-range-disabled-note').textContent).toContain(
+      'Time-lapsed',
+    );
+
+    expect(viewRadio().disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it('falls back to the view mode if the restriction arrives while range is chosen', () => {
+    const { rerender } = renderDialog();
+    openRange();
+    expect(rangeRadio().getAttribute('aria-checked')).toBe('true');
+
+    rerender({ rangeDisabledReason: REASON });
+
+    expect(viewRadio().getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByTestId('range-summary')).toBeNull();
   });
 });

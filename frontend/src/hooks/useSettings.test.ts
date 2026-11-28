@@ -26,7 +26,7 @@ describe('useLocalStorageState (SCRUM-92)', () => {
 describe('useMapSettings (SCRUM-92)', () => {
   it('defaults to OSM dark, no key, overlay on', () => {
     const { result } = renderHook(() => useMapSettings());
-    expect(result.current.tileLayer).toBe('osm_dark');
+    expect(result.current.tileLayer).toBe('carto_dark');
     expect(result.current.cartoApiKey).toBe('');
     expect(result.current.windOverlayVisible).toBe(true);
   });
@@ -34,7 +34,7 @@ describe('useMapSettings (SCRUM-92)', () => {
   it('ignores an unknown stored tile layer', () => {
     localStorage.setItem(STORAGE_KEYS.tileLayer, 'something_old');
     const { result } = renderHook(() => useMapSettings());
-    expect(result.current.tileLayer).toBe('osm_dark');
+    expect(result.current.tileLayer).toBe('carto_dark');
   });
 
   it('saving a CARTO key stores it and switches to the CARTO layer; clearing removes it', () => {
@@ -103,6 +103,16 @@ describe('useMapSettings (SCRUM-92)', () => {
     expect(result.current.cartoApiKey).toBe('server-key');
   });
 
+  it('restores the CHS chart, and a server CARTO key does not take it away (SCRUM-342)', () => {
+    localStorage.setItem(STORAGE_KEYS.tileLayer, 'chs_chart');
+    const { result } = renderHook(() => useMapSettings());
+    expect(result.current.tileLayer).toBe('chs_chart');
+
+    act(() => result.current.applyServerConfig({ carto_api_key: 'server-key' }));
+    expect(result.current.tileLayer).toBe('chs_chart');
+    expect(result.current.cartoApiKey).toBe('server-key');
+  });
+
   it('uses a server CARTO key for the session only', () => {
     const { result } = renderHook(() => useMapSettings());
     act(() => result.current.applyServerConfig({ carto_api_key: 'server-key' }));
@@ -114,11 +124,26 @@ describe('useMapSettings (SCRUM-92)', () => {
 
   it("doesn't let a server key override the user's own", () => {
     localStorage.setItem(STORAGE_KEYS.cartoApiKey, 'mine');
-    localStorage.setItem(STORAGE_KEYS.tileLayer, 'osm_standard');
+    localStorage.setItem(STORAGE_KEYS.tileLayer, 'paper_chart');
     const { result } = renderHook(() => useMapSettings());
     act(() => result.current.applyServerConfig({ carto_api_key: 'server-key' }));
     expect(result.current.cartoApiKey).toBe('mine');
-    expect(result.current.tileLayer).toBe('osm_standard');
+    expect(result.current.tileLayer).toBe('paper_chart');
+  });
+
+  it.each(['osm_dark', 'osm_standard'])(
+    'keeps a stored OpenStreetMap base after its restore (SCRUM-333)',
+    (restored) => {
+      localStorage.setItem(STORAGE_KEYS.tileLayer, restored);
+      const { result } = renderHook(() => useMapSettings());
+      expect(result.current.tileLayer).toBe(restored);
+    },
+  );
+
+  it('still lands an unknown stored base on the CARTO default', () => {
+    localStorage.setItem(STORAGE_KEYS.tileLayer, 'mapbox_terrain');
+    const { result } = renderHook(() => useMapSettings());
+    expect(result.current.tileLayer).toBe('carto_dark');
   });
 
   it('persists the overlay toggle', () => {

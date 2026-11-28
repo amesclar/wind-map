@@ -12,6 +12,8 @@ import { useCallback, useEffect, useState } from 'react';
 import L from 'leaflet';
 import type { MapTileLayer } from '../types';
 import {
+  BASE_TILE_FAILURE_THRESHOLD,
+  BASE_TILE_FAILURE_WINDOW_MS,
   CHART_BOUNDS,
   CHART_COVERAGE_MAX_LAT,
   CHART_EDGE_PANE,
@@ -19,7 +21,9 @@ import {
   CHART_PANE,
   CHART_TILE_FAILURE_THRESHOLD,
   CHART_TILE_FAILURE_WINDOW_MS,
+  CHS_BOUNDS,
   fetchGoogleSession,
+  isChartBase,
   nonnaLayerConfig,
   NONNA_PANE,
   seamarkLayerConfig,
@@ -27,6 +31,9 @@ import {
   tileLayerConfig,
 } from '../components/mapTiles';
 import { createSeamapLayer, mountSeamapLayer, type SeamapLayer } from '../components/seamapLayer';
+
+/** The coverage box of the paper chart that is selected (SCRUM-342). */
+const chartBox = (layer: MapTileLayer) => (layer === 'chs_chart' ? CHS_BOUNDS : CHART_BOUNDS);
 
 export interface BaseLayerOptions {
   tileLayerType: MapTileLayer;
@@ -47,49 +54,95 @@ export interface BaseLayers {
   chartTilesFailed: boolean;
   /** Remounts the chart layers and clears the failure notice. */
   retryChart: () => void;
+  /** Enough base-map tiles failed in one window to say the provider is not serving us (SCRUM-302). */
+  baseTilesFailed: boolean;
+  /** Remounts the base layer and clears its failure notice. */
+  retryBase: () => void;
 }
 
 export function useBaseLayers(
   mapInstance: L.Map | null,
   { tileLayerType, cartoApiKey, seamarksShown, bcDepthVisible }: BaseLayerOptions,
 ): BaseLayers {
-  const chartBase = tileLayerType === 'paper_chart';
+  const chartBase = isChartBase(tileLayerType);
   const [chartOutsideCoverage, setChartOutsideCoverage] = useState(false);
   const [chartStraddlesEdge, setChartStraddlesEdge] = useState(false);
   const [chartTilesFailed, setChartTilesFailed] = useState(false);
   const [chartRetryCount, setChartRetryCount] = useState(0);
+  // SCRUM-302: the base map's own failure state, reset by a base change or by its retry.
+  const [baseTilesFailed, setBaseTilesFailed] = useState(false);
+  const [baseRetryCount, setBaseRetryCount] = useState(0);
 
   const retryChart = useCallback(() => {
     setChartTilesFailed(false);
     setChartRetryCount((count) => count + 1);
   }, []);
 
+  const retryBase = useCallback(() => {
+    setBaseTilesFailed(false);
+    setBaseRetryCount((count) => count + 1);
+  }, []);
+
   // Swap the base tile layer when the layer or CARTO key changes. The paper chart is a pair
-  // (SCRUM-203): a keyless dark substrate plus the opaque chart in its own pane, clipped to the
-  // service's coverage, so the clip edge reveals a working map instead of a blank canvas.
+  // (SCRUM-203): a dark CARTO substrate plus the opaque chart in its own pane, clipped to the
+  // service's coverage, so the clip edge reveals a working map instead of a blank canvas. The
+  // substrate is CARTO rather than the retired OpenStreetMap tiles since SCRUM-301.
   // SCRUM-217: the chart layer's tile failures are counted here, and Retry remounts this effect.
   useEffect(() => {
     if (!mapInstance) return;
     const layers: L.Layer[] = [];
-    // Counted per tile batch, not per tile: one stray tile from a pan is not an outage.
-    let failures = 0;
-    let windowStartedAt = 0;
-    const noteTileError = () => {
-      const now = Date.now();
-      if (now - windowStartedAt > CHART_TILE_FAILURE_WINDOW_MS) {
-        failures = 0;
-        windowStartedAt = now;
+    /**
+     * One counter per layer, counted per tile batch rather than per tile so one stray tile from a
+     * pan is not an outage (SCRUM-217 for the chart, SCRUM-302 for the base map). Only a batch with
+     * no failures clears the notice: the load that follows an outage's failed tiles must not hide
+     * it again immediately, while a recovered service clears it with no click.
+     */
+    const tileWatcher = (setFailed: (failed: boolean) => void, threshold: number, windowMs: number) => {
+      let failures = 0;
+      let windowStartedAt = 0;
+      return {
+        error: () => {
+          const now = Date.now();
+          if (now - windowStartedAt > windowMs) {
+            failures = 0;
+            windowStartedAt = now;
+          }
+          failures += 1;
+          if (failures >= threshold) setFailed(true);
+        },
+        loaded: () => {
+          if (failures === 0) setFailed(false);
+          failures = 0;
+          windowStartedAt = 0;
+        },
+      };
+    };
+    const chartWatch = tileWatcher(
+      setChartTilesFailed,
+      CHART_TILE_FAILURE_THRESHOLD,
+      CHART_TILE_FAILURE_WINDOW_MS,
+    );
+    const baseWatch = tileWatcher(
+      setBaseTilesFailed,
+      BASE_TILE_FAILURE_THRESHOLD,
+      BASE_TILE_FAILURE_WINDOW_MS,
+    );
+
+    // The dark substrate under the chart, Seamap and the satellite imagery. Only the chart's own
+    // base is unwatched: that failure belongs to the chart notice (SCRUM-217, SCRUM-302).
+    const mountSubstrate = (watch: boolean) => {
+      const substrate = tileLayerConfig('carto_dark', cartoApiKey);
+      if (substrate.kind !== 'xyz') return;
+      const layer = L.tileLayer(substrate.url, substrate.options);
+      if (watch) {
+        layer.on('tileerror', baseWatch.error);
+        layer.on('load', baseWatch.loaded);
       }
-      failures += 1;
-      if (failures >= CHART_TILE_FAILURE_THRESHOLD) setChartTilesFailed(true);
+      layers.push(layer.addTo(mapInstance));
     };
-    const noteBatchLoaded = () => {
-      // Only a batch with no failures clears the notice: the load that follows an outage's failed
-      // tiles must not hide it again immediately, but a recovered service clears it with no click.
-      if (failures === 0) setChartTilesFailed(false);
-      failures = 0;
-      windowStartedAt = 0;
-    };
+
+    // A base change or a retry starts clean, so an old notice cannot describe the new layer.
+    setBaseTilesFailed(false);
     const ensureChartPane = () => {
       if (!mapInstance.getPane(CHART_PANE)) {
         const pane = mapInstance.createPane(CHART_PANE);
@@ -99,34 +152,26 @@ export function useBaseLayers(
       }
     };
 
-    if (tileLayerType === 'paper_chart') {
-      const substrate = tileLayerConfig('osm_dark');
-      if (substrate.kind === 'xyz') {
-        layers.push(L.tileLayer(substrate.url, substrate.options).addTo(mapInstance));
-      }
+    if (isChartBase(tileLayerType)) {
+      mountSubstrate(false);
       ensureChartPane();
-      const chart = tileLayerConfig('paper_chart');
+      const chart = tileLayerConfig(tileLayerType);
       if (chart.kind === 'wms') {
+        const box = chartBox(tileLayerType);
         const chartLayer = L.tileLayer.wms(chart.url, {
           ...chart.options,
           pane: CHART_PANE,
           minZoom: CHART_MIN_ZOOM,
-          bounds: L.latLngBounds(
-            [CHART_BOUNDS.south, CHART_BOUNDS.west],
-            [CHART_BOUNDS.north, CHART_BOUNDS.east],
-          ),
+          bounds: L.latLngBounds([box.south, box.west], [box.north, box.east]),
         });
-        chartLayer.on('tileerror', noteTileError);
-        chartLayer.on('load', noteBatchLoaded);
+        chartLayer.on('tileerror', chartWatch.error);
+        chartLayer.on('load', chartWatch.loaded);
         layers.push(chartLayer.addTo(mapInstance));
       }
     } else if (tileLayerType === 'seamap') {
       // SCRUM-206: a keyless dark substrate under a lazily loaded MapLibre style. The pane is the
       // chart's (205): above the base tiles, below the depth shading and the seamarks.
-      const substrate = tileLayerConfig('osm_dark');
-      if (substrate.kind === 'xyz') {
-        layers.push(L.tileLayer(substrate.url, substrate.options).addTo(mapInstance));
-      }
+      mountSubstrate(true);
       ensureChartPane();
       // The first selection downloads MapLibre; switching away, or a map React StrictMode already
       // replaced, while it loads must leave no layer behind, so the layer is only mounted on a
@@ -151,7 +196,7 @@ export function useBaseLayers(
         layers.forEach((layer) => layer.remove());
       };
     } else if (tileLayerType === 'google_satellite') {
-      const substrate = tileLayerConfig('osm_dark');
+      const substrate = tileLayerConfig('carto_dark', cartoApiKey);
       if (substrate.kind === 'xyz') {
         layers.push(L.tileLayer(substrate.url, substrate.options).addTo(mapInstance));
       }
@@ -176,13 +221,18 @@ export function useBaseLayers(
       };
     } else {
       const base = tileLayerConfig(tileLayerType, cartoApiKey);
-      if (base.kind === 'xyz') layers.push(L.tileLayer(base.url, base.options).addTo(mapInstance));
+      if (base.kind === 'xyz') {
+        const layer = L.tileLayer(base.url, base.options);
+        layer.on('tileerror', baseWatch.error);
+        layer.on('load', baseWatch.loaded);
+        layers.push(layer.addTo(mapInstance));
+      }
     }
 
     return () => {
       layers.forEach((layer) => layer.remove());
     };
-  }, [mapInstance, tileLayerType, cartoApiKey, chartRetryCount]);
+  }, [mapInstance, tileLayerType, cartoApiKey, chartRetryCount, baseRetryCount]);
 
   // The chart draws only inside the clip; outside it the substrate shows, which is accurate but
   // needs saying, because the service has no "no chart here" tile to speak for itself.
@@ -196,12 +246,24 @@ export function useBaseLayers(
     // The app opens below the chart's zoom floor, so selecting the mode would otherwise show a
     // notice and no chart at all; zoom to the floor once, which the user can undo.
     if (mapInstance.getZoom() < CHART_MIN_ZOOM) mapInstance.setZoom(CHART_MIN_ZOOM);
+    // Each chart has its own box: NOAA stops at 49.6 N, the CHS chart follows Canadian waters.
+    const box = chartBox(tileLayerType);
     const update = () => {
       const bounds = mapInstance.getBounds();
       const belowFloor = mapInstance.getZoom() < CHART_MIN_ZOOM;
-      setChartOutsideCoverage(bounds.getSouth() > CHART_BOUNDS.north || belowFloor);
+      setChartOutsideCoverage(
+        belowFloor ||
+          bounds.getSouth() > box.north ||
+          bounds.getNorth() < box.south ||
+          bounds.getWest() > box.east ||
+          bounds.getEast() < box.west,
+      );
+      // Only the NOAA chart has a straight clip edge to explain; CHS coverage ends with the water.
       setChartStraddlesEdge(
-        !belowFloor && bounds.getSouth() <= CHART_BOUNDS.north && bounds.getNorth() > CHART_BOUNDS.north,
+        tileLayerType === 'paper_chart' &&
+          !belowFloor &&
+          bounds.getSouth() <= box.north &&
+          bounds.getNorth() > box.north,
       );
     };
     update();
@@ -211,12 +273,13 @@ export function useBaseLayers(
       mapInstance.off('moveend', update);
       mapInstance.off('zoomend', update);
     };
-  }, [chartBase, mapInstance]);
+  }, [chartBase, mapInstance, tileLayerType]);
 
   // SCRUM-215: draw the 49.6 N clip as a rule, so the chart does not simply stop in the middle of
   // the water. It spans the chart's own coverage box and only paints while the chart base is on.
   useEffect(() => {
-    if (!mapInstance || !chartBase) return;
+    // The CHS chart has no straight clip edge: its coverage ends at the water, not at a latitude.
+    if (!mapInstance || tileLayerType !== 'paper_chart') return;
     if (!mapInstance.getPane(CHART_EDGE_PANE)) {
       const pane = mapInstance.createPane(CHART_EDGE_PANE);
       pane.style.zIndex = '206';
@@ -239,7 +302,7 @@ export function useBaseLayers(
     return () => {
       boundary.remove();
     };
-  }, [chartBase, mapInstance, chartRetryCount]);
+  }, [tileLayerType, mapInstance, chartRetryCount]);
 
   // Nautical seamark overlay (SCRUM-175): its own pane, so the base map, the seamarks and the
   // wind layers stack in a fixed order however they are toggled.
@@ -282,5 +345,7 @@ export function useBaseLayers(
     chartStraddlesEdge,
     chartTilesFailed,
     retryChart,
+    baseTilesFailed,
+    retryBase,
   };
 }
