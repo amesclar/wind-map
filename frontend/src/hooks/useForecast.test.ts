@@ -64,12 +64,12 @@ describe('useAllWeather (SCRUM-92)', () => {
     expect(vi.mocked(api.fetchAllWeather).mock.calls[1][2]).toMatchObject({ time: '2026-11-25T12:00:00Z' });
   });
 
-  it('drops a deleted location and keeps the rest', async () => {
+  it('offers no way to drop a location: the forecasts are read-only (SCRUM-347)', async () => {
     const { result } = renderHook(() => useAllWeather('best_match', 'UTC'));
     await waitFor(() => expect(Object.keys(result.current.weatherMap)).toEqual(['1', '2']));
 
-    result.current.remove(1);
-    await waitFor(() => expect(result.current.weatherMap[1]).toBeUndefined());
+    expect('remove' in result.current).toBe(false);
+    expect(result.current.weatherMap[1]).toBe(oakForecast);
     expect(result.current.weatherMap[2]).toBe(seattleForecast);
   });
 
