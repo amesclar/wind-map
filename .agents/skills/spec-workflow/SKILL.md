@@ -22,7 +22,7 @@ Specs live in `.kiro/specs/<ticket-lowercase>/` (e.g. `.kiro/specs/scrum-88/`) s
 ## 3. Tasks (`tasks.md`)
 - Checkbox list `- [ ] N. <task>` with sub-bullets for the change, `_Requirements: x.y_` and `_Files: ..._`.
 - Include test tasks (new tests and regression tests) and a final verification task (see the `ci-checks` skill).
-- Include a `requirements.md` (project root) update task when scope, endpoints or dependencies change.
+- Include a `docs/product-requirements.md` update task when scope, endpoints or dependencies change.
 
 ## 4. Approval and execution
 - If the user only asked to create the ticket or spec, stop after writing it and share the plan; wait for "implement SCRUM-xxx" or "go ahead".
