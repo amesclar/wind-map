@@ -233,6 +233,32 @@ def _warn_if_near_the_limit(now: float) -> None:
         )
 
 
+def quota_snapshot(now: float | None = None) -> dict[str, Any]:
+    """Today's charged calls and the newest upstream quota reading, for readiness (SCRUM-350).
+
+    Read-only and cheap: one aggregate for the day plus the latest row, unlike `summary()`, which
+    walks the whole retained history for the usage page.
+    """
+    moment = time.time() if now is None else now
+    day = datetime.fromtimestamp(moment, UTC).strftime("%Y-%m-%d")
+    today = _daily_calls(day)
+    try:
+        with database.db_connection() as conn:
+            latest = conn.execute(
+                "SELECT at, remaining, quota_limit FROM open_meteo_usage ORDER BY at DESC, id DESC LIMIT 1;"
+            ).fetchone()
+    except Exception:
+        logger.warning("Could not read the Open-Meteo quota for the readiness check", exc_info=True)
+        latest = None
+    return {
+        "today_calls": today,
+        "daily_limit": OPEN_METEO_DAILY_CALL_LIMIT,
+        "remaining": None if latest is None or latest["remaining"] is None else float(latest["remaining"]),
+        "quota_limit": None if latest is None or latest["quota_limit"] is None else float(latest["quota_limit"]),
+        "read_at": None if latest is None else datetime.fromtimestamp(latest["at"], UTC).isoformat(),
+    }
+
+
 def summary(days: int = OPEN_METEO_USAGE_HISTORY_DAYS, now: float | None = None) -> dict[str, Any]:
     """Daily totals, today's hourly buckets and the latest headers, for the read endpoint."""
     moment = time.time() if now is None else now

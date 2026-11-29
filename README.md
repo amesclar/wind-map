@@ -63,7 +63,7 @@ wind-map/
 ├── .kiro/steering/              # AI coding rules (source of truth)
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI application, /api/health, /api/config & static asset server
+│   │   ├── main.py              # FastAPI application, /api/health, /api/ready, /api/config & static server
 │   │   ├── config.py            # Settings & named constants (models, horizons, forecast shape, limits, timeouts)
 │   │   ├── auth.py              # Optional Basic Auth and its failed-attempt cooldown
 │   │   ├── database.py          # All table definitions, versioned migrations (PRAGMA user_version) & seed
@@ -85,7 +85,8 @@ wind-map/
 │   │                            # model_availability.py (run times, horizons, published runs),
 │   │                            # time_window.py (forecast-hour validation), open_meteo_usage.py (spent
 │   │                            # calls), jira_service.py, feedback_limiter.py & feedback_attachments.py
-│   │                            # (in-app feedback), google_maps.py (Map Tiles sessions)
+│   │                            # (in-app feedback), google_maps.py (Map Tiles sessions),
+│   │                            # readiness.py (/api/ready: database, land mask, replica, quota)
 │   └── tests/                   # Backend pytest suite (conftest.py fixtures, factories.py builders)
 └── frontend/
     ├── src/
@@ -365,8 +366,8 @@ replicated to the bucket above (SCRUM-136). It is live at
 **Merging into `master` deploys it** (SCRUM-189, SCRUM-223), so only a release reaches production;
 a `develop` merge rebuilds the local container instead. `.github/workflows/deploy-cloud-run.yml` builds
 the image for `linux/amd64` with the merge commit, pushes it to Artifact Registry as
-`VERSION-<merge-sha>` and `latest`, rolls the service and fails unless `/api/health` reports
-`status: ok`. A feature that needs testing on the public URL is deployed on purpose from the Actions
+`VERSION-<merge-sha>` and `latest`, rolls the service and fails unless `/api/ready` reports
+`status: ok` with a `version` matching `VERSION` (SCRUM-350). A feature that needs testing on the public URL is deployed on purpose from the Actions
 tab by choosing its branch. Authentication is keyless: the workflow
 exchanges GitHub's OIDC token for short-lived credentials through the Workload Identity pool
 `github`, which only accepts repository `amesclar/wind-map`, so no service account key is stored in
@@ -504,7 +505,8 @@ Cross-origin API access is off by default. If you call the API from another orig
 
 | Method   | Endpoint              | Description                                          |
 | -------- | --------------------- | ---------------------------------------------------- |
-| `GET`    | `/api/health`         | Health check endpoint                                |
+| `GET`    | `/api/health`         | Liveness: the process answers, with the app version  |
+| `GET`    | `/api/ready`          | Readiness: per-dependency status; 503 when the database or land mask is unavailable |
 | `GET`    | `/api/config`         | Public frontend config: a server-side CARTO key when set, `feedback_enabled` and `google_satellite_enabled` |
 | `GET`    | `/api/locations`      | List all saved locations                             |
 | `POST`   | `/api/locations`      | Save a new verified location                         |
@@ -530,6 +532,8 @@ The weather endpoints accept `model` (one of the ids from `/api/weather/models`;
 All four also accept an optional `refresh=true` (SCRUM-113): the forecast and grid caches serve a row as usual unless it predates the model's newest published run, so a click refetches only stale data and a stale tab sending the flag by hand cannot spend a pointless Open-Meteo call. A grid refresh asks upstream for the stale points only. The app's refresh button enables itself exactly when such a newer run exists, and a styled hover hint on the disabled icon names the next run — or says the time is unknown when the model publishes no next one.
 
 With `model=nws_ndfd` the forecast comes from NOAA's NDFD grids instead of Open-Meteo. NDFD covers the US only, so a location outside it answers **404** with a fixed message rather than a forecast, and `/api/weather/all` leaves that location out so its marker shows no data. The wind grid, the colour gradient and the currents stay on Open-Meteo whatever model is selected, because NDFD needs one request per point.
+
+`GET /api/ready` is the operational check (SCRUM-350). It reports the version being served and one entry per dependency: `database` (a read plus a write lock, rolled back), `land_mask`, `litestream` (`configured` on Cloud Run, `disabled` locally) and `open_meteo_quota` with today's charged calls against the free daily limit. It answers **503** when the database cannot be read or written or the land mask did not load, and **200** with `status: degraded` once the day's spend reaches the warning fraction, since the app still serves. `/api/health` stays the cheap liveness answer, and both are reachable without the shared password so monitoring can poll them; `docs/operations.md` covers the Cloud Monitoring checks.
 
 The exception is exhausted quota. When Open-Meteo keeps answering 429 after the retries, `/api/weather/grid` returns **503** with `{"code": "open_meteo_quota_exhausted", "message": ..., "reset_at": <ISO 8601 or null>}` and, when the reset instant is known, a `Retry-After` header with the seconds remaining. The frontend turns that into the quota warning described above.
 

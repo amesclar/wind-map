@@ -90,6 +90,15 @@ def test_health_stays_open_with_wrong_credentials(client, protected):
     assert client.get("/api/health", headers=basic_header("nope")).status_code == 200
 
 
+def test_readiness_stays_open_when_a_password_is_configured(client, protected):
+    """The uptime check and the deploy smoke test need it without credentials (SCRUM-350)."""
+    response = client.get("/api/ready")
+
+    assert response.status_code == 200
+    assert "status" in response.json()
+    assert "checks" in response.json()
+
+
 def test_credentials_are_never_logged(client, protected, caplog):
     with caplog.at_level(logging.DEBUG):
         client.get("/api/locations", headers=basic_header(protected))
