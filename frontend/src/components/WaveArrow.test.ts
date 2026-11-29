@@ -168,8 +168,19 @@ describe('buildWavePopup (SCRUM-234)', () => {
     const html = buildWavePopup(point, 'metric', null, series);
 
     expect(html).toContain('data-wave-count="48"');
-    expect(html).toContain('11-26 00:00');
     expect(html).not.toContain('Loading the next 48 h');
+  });
+
+  it('names the date and the hour in their own columns so a row cannot wrap (SCRUM-373)', () => {
+    const html = buildWavePopup(point, 'metric', null, [seriesPoint(17)]);
+
+    const table = parse(html).querySelector('[data-wave-series]') as HTMLElement;
+    const header = table.firstElementChild?.textContent ?? '';
+    expect(header).toContain('Date');
+    expect(header).toContain('Hour');
+
+    const cells = [...(table.lastElementChild?.children ?? [])].map((cell) => cell.textContent);
+    expect(cells.slice(0, 2)).toEqual(['11-26', '17:00']);
   });
 
   it('explains an empty or failed series without hiding the summary', () => {

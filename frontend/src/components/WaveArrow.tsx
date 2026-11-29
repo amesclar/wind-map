@@ -144,13 +144,17 @@ export function buildWaveArrowIcon(pt: WavePoint): L.DivIcon {
 }
 
 function seriesRow(row: WaveSeriesPoint, unitSystem: UnitSystem): string {
-  const time = row.time.length >= 16 ? `${row.time.slice(5, 10)} ${row.time.slice(11, 16)}` : row.time;
+  // Date and hour are their own columns (SCRUM-373): together in one 5.2em cell, `11-29 17:00`
+  // wrapped onto two lines and read as two rows under a header that only said "Hour".
+  const date = row.time.length >= 10 ? row.time.slice(5, 10) : row.time;
+  const hour = row.time.length >= 16 ? row.time.slice(11, 16) : '';
   const direction = degreesToCardinal(row.direction_deg);
-  return `<div style="display:flex;justify-content:space-between;gap:6px;color:#d1d5db;">
-    <span style="width:5.2em;">${escapeHtml(time)}</span>
-    <span style="width:4.2em;text-align:right;color:#7dd3fc;">${escapeHtml(formatWaveHeight(row.height_m, unitSystem))}</span>
-    <span style="width:2.8em;text-align:right;">${row.period_s.toFixed(0)} s</span>
-    <span style="width:3.6em;text-align:right;">${escapeHtml(direction)}</span>
+  return `<div style="display:flex;justify-content:space-between;gap:6px;color:#d1d5db;white-space:nowrap;">
+    <span style="width:3.4em;">${escapeHtml(date)}</span>
+    <span style="width:3.2em;">${escapeHtml(hour)}</span>
+    <span style="width:4em;text-align:right;color:#7dd3fc;">${escapeHtml(formatWaveHeight(row.height_m, unitSystem))}</span>
+    <span style="width:2.6em;text-align:right;">${row.period_s.toFixed(0)} s</span>
+    <span style="width:3.4em;text-align:right;">${escapeHtml(direction)}</span>
   </div>`;
 }
 
@@ -170,8 +174,8 @@ export function buildWaveSeriesHtml(
     return `<div data-wave-series style="color:#9ca3af;">No hourly wave data for this point.</div>`;
   }
   return `<div data-wave-series data-wave-count="${series.length}" style="max-height:150px;overflow-y:auto;margin-top:4px;border-top:1px solid #374151;padding-top:4px;">
-    <div style="display:flex;justify-content:space-between;gap:6px;color:#6b7280;font-size:10px;position:sticky;top:0;background:#1f2937;">
-      <span style="width:5.2em;">Hour</span><span style="width:4.2em;text-align:right;">Height</span><span style="width:2.8em;text-align:right;">Period</span><span style="width:3.6em;text-align:right;">From</span>
+    <div style="display:flex;justify-content:space-between;gap:6px;color:#6b7280;font-size:10px;position:sticky;top:0;background:#1f2937;white-space:nowrap;">
+      <span style="width:3.4em;">Date</span><span style="width:3.2em;">Hour</span><span style="width:4em;text-align:right;">Height</span><span style="width:2.6em;text-align:right;">Period</span><span style="width:3.4em;text-align:right;">From</span>
     </div>
     ${series.map((row) => seriesRow(row, unitSystem)).join('')}
   </div>`;

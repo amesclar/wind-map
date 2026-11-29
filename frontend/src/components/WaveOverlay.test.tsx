@@ -56,7 +56,8 @@ describe('WaveOverlay (SCRUM-234)', () => {
     marker.fire('popupopen');
 
     await waitFor(() => expect(marker.popupHtml).toContain('data-wave-count="48"'));
-    expect(marker.popupHtml).toContain('11-26 00:00');
+    expect(marker.popupHtml).toContain('11-26'); // the date column (SCRUM-373)
+    expect(marker.popupHtml).toContain('00:00');
     expect(api.fetchPointWaves).toHaveBeenCalledWith(POINT.latitude, POINT.longitude);
 
     marker.fire('popupopen');
