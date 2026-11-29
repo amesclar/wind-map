@@ -153,6 +153,28 @@ The API is mocked at the request layer with MSW, so tests exercise the real `src
 - What the client sent is read from the server's event stream (`server.events.on('request:start', …)`), which replaces assertions on a `fetch` spy.
 - `frontend/src/test/leafletMock.ts` stays: MSW replaces request mocking, not the map surface.
 
+### End-to-end smoke suite (SCRUM-352)
+
+`frontend/e2e/` holds a Playwright suite (chromium only) that runs against the built app in a real
+browser, covering what jsdom cannot: real Leaflet marker rendering, the forecast-hour redraw, the
+canvas capture behind PNG export, the export restrictions per base map, and the quota warning.
+
+```bash
+cd frontend && npm run e2e        # npm run build, then playwright test
+cd frontend && npm run e2e:ui     # interactive runner while writing a spec
+```
+
+- `frontend/playwright.config.ts` starts `frontend/e2e/serve_app.py` through `e2e/serve_app.sh`
+  (which prefers the project's `.venv`). The script serves `frontend/dist` and the real API with
+  uvicorn, on a throwaway SQLite database, with Open-Meteo replaced by an in-process stub whose
+  hourly values rise with the hour so the redraw is observable. Nothing reaches the network.
+- Specs live beside it: `map.spec.ts` (barbs, colour legend, forecast-hour redraw), `export.spec.ts`
+  (PNG download and name, OpenStreetMap range restriction, Google Satellite disabled),
+  `quota.spec.ts` (the 503 warning and its dismissal).
+- On failure Playwright keeps a trace and a screenshot under `frontend/test-results/`; the CI job
+  `E2E (Playwright, chromium)` uploads them as `playwright-artifacts`. The job is non-blocking until
+  the suite has a stable history.
+
 ## Quality and Security Checks
 
 GitHub Actions runs these on every pull request to `develop` or `master` and on pushes to those branches (`.github/workflows/`):

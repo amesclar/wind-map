@@ -53,3 +53,8 @@ data/
 *.swo
 
 frontend/coverage/
+
+# Playwright (SCRUM-352)
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/

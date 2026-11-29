@@ -1,4 +1,4 @@
-import { defineConfig, mergeConfig } from 'vitest/config';
+import { configDefaults, defineConfig, mergeConfig } from 'vitest/config';
 import viteConfig from './vite.config.ts';
 
 // Reuses plugins and `define` (__APP_VERSION__) from vite.config.ts (SCRUM-92).
@@ -8,6 +8,9 @@ export default mergeConfig(
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
+      // The Playwright specs in `e2e/` are their own runner (SCRUM-352): vitest's default include
+      // matches `*.spec.ts`, and loading them here fails on Playwright's `test()`.
+      exclude: [...configDefaults.exclude, 'e2e/**'],
       // Only used with `npm run test:coverage` (SCRUM-108). Ratcheted to the measured baseline
       // on 2026-11-29 (SCRUM-349): statements 94.31, branches 87.37, functions 93.25, lines 96.04,
       // rounded down. Raise these as the baseline climbs; lower one only with a linked ticket.
