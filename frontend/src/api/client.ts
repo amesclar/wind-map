@@ -48,6 +48,21 @@ export function parseQuotaExhausted(err: unknown): QuotaExhausted | null {
   return { resetAt: typeof resetAt === 'string' ? resetAt : null };
 }
 
+export interface RateLimited {
+  /** Whole seconds the server asks this client to wait, when it said (SCRUM-351). */
+  retryAfterSeconds: number | null;
+}
+
+/** Read the API's own 429, or null for every other failure (SCRUM-351). */
+export function parseRateLimited(err: unknown): RateLimited | null {
+  if (!(err instanceof ApiError) || err.status !== 429) return null;
+  const detail = err.detail;
+  if (!detail || typeof detail !== 'object') return null;
+  const { code, retry_after: retryAfter } = detail as { code?: unknown; retry_after?: unknown };
+  if (code !== 'rate_limited') return null;
+  return { retryAfterSeconds: typeof retryAfter === 'number' ? retryAfter : null };
+}
+
 export interface RequestOptions {
   signal?: AbortSignal;
 }

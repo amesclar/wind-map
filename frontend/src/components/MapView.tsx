@@ -82,6 +82,8 @@ interface MapViewProps {
   onGridLoaded?: (frame: { validTime: string | null; points: GridWindPoint[] }) => void;
   /** Open-Meteo's request limit stopped the grid; carries its reset instant (SCRUM-170). */
   onGridQuotaExhausted?: (resetAt: string | null) => void;
+  /** This app's own per-client limit stopped the grid; carries the wait it asked for (SCRUM-351). */
+  onGridRateLimited?: (retryAfterSeconds: number | null) => void;
   /** Whether the current view's grid is in flight, so an export can wait for its barbs (SCRUM-242). */
   onGridLoadingChange?: (loading: boolean) => void;
   /** One-shot refresh trigger for the visible grid (SCRUM-113). */
@@ -198,6 +200,7 @@ export const MapView: React.FC<MapViewProps> = ({
   containerRef,
   onGridLoaded,
   onGridQuotaExhausted,
+  onGridRateLimited,
   refreshSeq,
   onGridLoadingChange,
   onOpenMapSettings,
@@ -259,6 +262,7 @@ export const MapView: React.FC<MapViewProps> = ({
     onGridLoadingChange,
     refreshSeq,
     handleGridError,
+    onGridRateLimited,
   );
   // A response replaces the empty layer, so the failure notice goes with it.
   useEffect(() => {

@@ -7,7 +7,7 @@ import type { GridWindPoint } from '../types';
 
 // SCRUM-122: the grid hook lives in MapView, so its fetch behavior is tested here rather
 // than through WindOverlay.
-vi.mock('../api/client', () => ({ fetchWindGrid: vi.fn(), parseQuotaExhausted: vi.fn() }));
+vi.mock('../api/client', () => ({ fetchWindGrid: vi.fn(), parseQuotaExhausted: vi.fn(), parseRateLimited: vi.fn() }));
 
 /** Only bounds, size and event registration are used by the hook. */
 function fakeMap() {
@@ -59,6 +59,7 @@ function deferred<T>() {
 beforeEach(() => {
   vi.mocked(api.fetchWindGrid).mockReset();
   vi.mocked(api.parseQuotaExhausted).mockReset().mockReturnValue(null);
+  vi.mocked(api.parseRateLimited).mockReset().mockReturnValue(null);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -283,6 +284,22 @@ describe('useWindGrid shared fetch (SCRUM-92, SCRUM-122)', () => {
     expect(console.error).not.toHaveBeenCalled();
     // The quota path returns before the retry: a spent budget is not a transient failure.
     expect(api.fetchWindGrid).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports this app's own rate limit instead of retrying it (SCRUM-351)", async () => {
+    vi.mocked(api.parseRateLimited).mockReturnValue({ retryAfterSeconds: 12 });
+    vi.mocked(api.fetchWindGrid).mockRejectedValueOnce(new Error('Too many requests'));
+    const onRateLimited = vi.fn();
+    const { map } = fakeMap();
+
+    renderHook(() =>
+      useWindGrid(map, 'best_match', true, null, undefined, undefined, undefined, 0, undefined, onRateLimited),
+    );
+
+    await waitFor(() => expect(onRateLimited).toHaveBeenCalledWith(12));
+    // A throttle is not a transient failure: it is not retried, and nothing is logged as broken.
+    expect(api.fetchWindGrid).toHaveBeenCalledTimes(1);
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it('does not refetch for the pan Leaflet makes to fit an edge pop-up (SCRUM-251)', async () => {

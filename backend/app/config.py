@@ -67,6 +67,13 @@ APP_PASSWORD = os.getenv("APP_PASSWORD", "").strip()
 # endpoint reports whether the replica is configured for this instance.
 LITESTREAM_BUCKET = os.getenv("LITESTREAM_BUCKET", "").strip()
 
+# Per-client limits for the endpoints that go upstream (SCRUM-351). Tokens are spent on upstream
+# calls, so a cache hit is free; 60 a minute with a burst of 20 leaves a pan or a forecast-hour
+# step well inside the budget while stopping a loop. Set RATE_LIMIT_ENABLED=0 to switch it off.
+RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "1") != "0"
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
+RATE_LIMIT_BURST = int(os.getenv("RATE_LIMIT_BURST", "20"))
+
 # Default seeded location
 DEFAULT_LOCATION = {
     "name": "Oak Harbor, WA",

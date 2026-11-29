@@ -6,6 +6,7 @@ import {
   fetchWeather,
   fetchWindGrid,
   parseQuotaExhausted,
+  parseRateLimited,
   searchGeocode,
 } from './client';
 
@@ -135,6 +136,23 @@ describe('fetchWindGrid', () => {
     vi.stubGlobal('fetch', mockFetch({ detail: 'Bad Gateway' }, 502));
     const err = await fetchWindGrid(BASE_PARAMS).catch((e) => e);
     expect(parseQuotaExhausted(err)).toBeNull();
+  });
+
+  it("carries this app's rate limit and the wait it asked for (SCRUM-351)", async () => {
+    const detail = { code: 'rate_limited', message: 'Too many requests', retry_after: 12 };
+    vi.stubGlobal('fetch', mockFetch({ detail }, 429));
+
+    const err = await fetchWindGrid(BASE_PARAMS).catch((e) => e);
+
+    expect(parseRateLimited(err)).toEqual({ retryAfterSeconds: 12 });
+  });
+
+  it('does not read a 503 quota error as a rate limit (SCRUM-351)', async () => {
+    vi.stubGlobal('fetch', mockFetch({ detail: { code: 'open_meteo_quota_exhausted', reset_at: null } }, 503));
+
+    const err = await fetchWindGrid(BASE_PARAMS).catch((e) => e);
+
+    expect(parseRateLimited(err)).toBeNull();
   });
 
   it('propagates network errors', async () => {

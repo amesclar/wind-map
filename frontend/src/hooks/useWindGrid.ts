@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type L from 'leaflet';
-import { fetchWindGrid, parseQuotaExhausted } from '../api/client';
+import { fetchWindGrid, parseQuotaExhausted, parseRateLimited } from '../api/client';
 import type { GridWindPoint } from '../types';
 
 /**
@@ -82,6 +82,8 @@ export function useWindGrid(
   refreshSeq = 0,
   /** A settle request failed twice and the barbs were cleared; `MapView` says so (SCRUM-196). */
   onError?: () => void,
+  /** This app's own 429 stopped the request, with the wait it asked for (SCRUM-351). */
+  onRateLimited?: (retryAfterSeconds: number | null) => void,
 ): GridWindPoint[] {
   const [points, setPoints] = useState<GridWindPoint[]>([]);
   const [loading, setLoading] = useState(false);
@@ -164,6 +166,11 @@ export function useWindGrid(
             onQuotaExhausted?.(quota.resetAt);
             return;
           }
+          const limited = parseRateLimited(err);
+          if (limited) {
+            onRateLimited?.(limited.retryAfterSeconds);
+            return;
+          }
           if (options.preview) return;
           // The request is over, so an export waiting on the barbs must not sit out its deadline;
           // the retry below sets the flag again when it starts.
@@ -175,6 +182,12 @@ export function useWindGrid(
             next = await send(false);
           } catch (retryErr) {
             if (current.signal.aborted) return;
+            // A throttle is not a broken grid: keep the points and say when to try again (SCRUM-351).
+            const limitedRetry = parseRateLimited(retryErr);
+            if (limitedRetry) {
+              onRateLimited?.(limitedRetry.retryAfterSeconds);
+              return;
+            }
             // Two failures in a row: the old points are what made the layer look frozen.
             if (mySeq === seq) {
               settledKey = ''; // a later pan or zoom may retry this view
@@ -283,7 +296,7 @@ export function useWindGrid(
       settleController?.abort();
       previewController?.abort();
     };
-  }, [map, model, enabled, validTime, onLoaded, onQuotaExhausted, refreshSeq, onError]);
+  }, [map, model, enabled, validTime, onLoaded, onQuotaExhausted, refreshSeq, onError, onRateLimited]);
 
   return points;
 }

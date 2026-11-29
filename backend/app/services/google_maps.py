@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from backend.app import config
+from backend.app.services import rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,9 @@ async def request_google_maps_session(api_key: str | None = None) -> GoogleMapsS
         "region": "US",
     }
 
+    # Sessions are cached for days, so this charge is rare; it still belongs to the client that
+    # asked for the tile layer (SCRUM-351).
+    rate_limit.spend()
     async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.post(url, json=payload)
         response.raise_for_status()

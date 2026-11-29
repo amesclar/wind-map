@@ -17,7 +17,7 @@ from backend.app.config import (
     OPEN_METEO_TIMEOUT_SECONDS,
     PROVIDER_ONLY_MODELS,
 )
-from backend.app.services import open_meteo_usage
+from backend.app.services import open_meteo_usage, rate_limit
 
 # Open-Meteo throttles with 429 and occasionally returns a transient gateway error. Retrying those
 # briefly (SCRUM-166) keeps a range export from turning a momentary limit into a failed hour.
@@ -163,6 +163,8 @@ async def get_json(
     """
     client = _client()
     for attempt in range(retries + 1):
+        # One token per upstream attempt, charged to the client that caused it (SCRUM-351).
+        rate_limit.spend()
         try:
             resp = await client.get(url, params=params, timeout=timeout)
         except httpx.TransportError:
