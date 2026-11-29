@@ -6,7 +6,6 @@ and the forecast itself is cached by the forecast cache for 30 minutes, so a war
 upstream call at all.
 """
 
-import asyncio
 import logging
 import time
 from typing import Any
@@ -14,9 +13,9 @@ from typing import Any
 import httpx
 
 from backend.app.config import NWS_BASE_URL, NWS_RETRIES, NWS_TIMEOUT_SECONDS, NWS_USER_AGENT
-from backend.app.services import open_meteo, rate_limit
+from backend.app.services import open_meteo, rate_limit, upstream
 from backend.app.services.forecast_cache import NwsGridCache
-from backend.app.services.open_meteo import retry_delay
+from backend.app.services.upstream import retry_delay
 
 logger = logging.getLogger(__name__)
 
@@ -30,44 +29,36 @@ class NwsCoverageError(httpx.HTTPError):
     """The point is outside NDFD coverage: `/points` answered 404. The US only."""
 
 
+def _coverage(response: httpx.Response) -> BaseException | None:
+    """404 on `/points` means the coordinate is outside NDFD coverage, not a broken request."""
+    if response.status_code == 404:
+        # No coordinates in the message: they come from the request, and CodeQL treats
+        # request parameters as private data wherever they are written out.
+        return NwsCoverageError("NWS has no grid for this point")
+    return None
+
+
 async def _get_json(url: str) -> Any:
     """GET one api.weather.gov document through the shared pooled client (SCRUM-285).
 
-    Raises NwsCoverageError outside coverage and httpx.HTTPError for anything else. Retries follow
-    the Open-Meteo client: `Retry-After` when NWS sends one, else a short backoff, inside the same
-    attempt budget, and connection-level failures are retried too, so one upstream wobble does not
-    become a 502 on the map. A client per call used to pay two handshakes per forecast and reuse
-    no connection at all.
+    Raises NwsCoverageError outside coverage and httpx.HTTPError for anything else. Retries come
+    from the shared policy (SCRUM-359) with NWS's own status set and attempt budget: `Retry-After`
+    when NWS sends one, else a short jittered backoff, connection-level failures retried too, so one
+    upstream wobble does not become a 502 on the map. A client per call used to pay two handshakes
+    per forecast and reuse no connection at all.
     """
     headers = {"User-Agent": NWS_USER_AGENT, "Accept": "application/geo+json"}
     client = open_meteo.shared_client()
-    attempt = 0
-    while True:
+    return await upstream.fetch_json(
+        lambda: client.get(url, headers=headers, timeout=NWS_TIMEOUT_SECONDS),
+        policy=upstream.RetryPolicy(attempts=NWS_RETRIES + 1, timeout=NWS_TIMEOUT_SECONDS, retryable=RETRYABLE_STATUS),
+        service="NWS",
+        label="GET",
         # One token per upstream attempt, charged to the client that caused it (SCRUM-351).
-        rate_limit.spend()
-        try:
-            response = await client.get(url, headers=headers, timeout=NWS_TIMEOUT_SECONDS)
-        except httpx.TransportError:
-            if attempt >= NWS_RETRIES:
-                raise
-            attempt += 1
-            continue
-        if response.status_code == 404:
-            # No coordinates in the message: they come from the request, and CodeQL treats
-            # request parameters as private data wherever they are written out.
-            raise NwsCoverageError("NWS has no grid for this point")
-        if response.status_code in RETRYABLE_STATUS and attempt < NWS_RETRIES:
-            logger.warning(
-                "NWS answered %s; retrying (attempt %d of %d)",
-                response.status_code,
-                attempt + 1,
-                NWS_RETRIES,
-            )
-            await asyncio.sleep(retry_delay(response, attempt))
-            attempt += 1
-            continue
-        response.raise_for_status()
-        return response.json()
+        spend=rate_limit.spend,
+        translate=_coverage,
+        delay=retry_delay,
+    )
 
 
 async def grid_for(latitude: float, longitude: float) -> tuple[str, int, int]:

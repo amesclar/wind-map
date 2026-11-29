@@ -148,10 +148,19 @@ def test_quota_reset_at_is_none_without_usable_headers():
 
 
 def test_retry_delay_falls_back_without_a_usable_header():
+    """The header is obeyed exactly; without one the wait doubles, jittered between half and full.
+
+    Jitter arrived with the shared policy (SCRUM-359): the grid asks for many hours at once, and an
+    un-jittered backoff brought the whole burst back at the same instant.
+    """
     request = httpx.Request("GET", FORECAST_URL)
     assert client.retry_delay(httpx.Response(429, headers={"Retry-After": "7"}, request=request), 0) == 5.0
-    assert client.retry_delay(httpx.Response(429, headers={"Retry-After": "soon"}, request=request), 1) == 1.0
-    assert client.retry_delay(httpx.Response(429, request=request), 3) == 4.0
+    zero = client.retry_delay(httpx.Response(429, headers={"Retry-After": "soon"}, request=request), 0)
+    assert 0.25 <= zero <= 0.5
+    first = client.retry_delay(httpx.Response(429, headers={"Retry-After": "soon"}, request=request), 1)
+    assert 0.5 <= first <= 1.0
+    third = client.retry_delay(httpx.Response(429, request=request), 3)
+    assert 2.0 <= third <= 4.0
 
 
 @pytest.mark.asyncio

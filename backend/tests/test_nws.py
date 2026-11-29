@@ -279,7 +279,11 @@ def test_startup_is_quiet_when_the_user_agent_is_set(monkeypatch, caplog):
 
 
 def test_retry_warning_names_the_status_and_attempt_but_not_the_point(client, monkeypatch, caplog):
-    """This line used to print the `/points` URL, the request's coordinates included (SCRUM-253)."""
+    """This line used to print the `/points` URL, the request's coordinates included (SCRUM-253).
+
+    The line now comes from the shared policy (SCRUM-359), which names the service and the verb
+    instead of the client module, and still never the URL.
+    """
     responses = [
         http_response({}, status=503),
         http_response(recorded(POINTS_FILE)),
@@ -292,11 +296,13 @@ def test_retry_warning_names_the_status_and_attempt_but_not_the_point(client, mo
     monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
     monkeypatch.setattr("backend.app.services.nws.retry_delay", lambda response, attempt: 0.0)
 
-    with caplog.at_level("DEBUG", logger="backend.app.services.nws"):
+    with caplog.at_level("DEBUG", logger="backend.app.services.upstream"):
         resp = client.get("/api/weather/point?lat=48.2939&lon=-122.6064&model=nws_ndfd")
 
     assert resp.status_code == 200
-    assert "NWS answered 503; retrying (attempt 1 of 2)" in caplog.text
+    assert "NWS: GET answered 503" in caplog.text
+    # Two retries make three attempts in total; the line now says so rather than counting retries.
+    assert "(attempt 1 of 3)" in caplog.text
     assert "48.2939" not in caplog.text
     assert "122.6064" not in caplog.text
     assert "api.weather.gov" not in caplog.text
