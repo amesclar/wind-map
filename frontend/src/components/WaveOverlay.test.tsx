@@ -80,4 +80,19 @@ describe('WaveOverlay (SCRUM-234)', () => {
     await waitFor(() => expect(marker.popupHtml).toContain('data-wave-count="48"'));
     expect(api.fetchPointWaves).toHaveBeenCalledTimes(2);
   });
+
+  it('steps aside when the current chevrons are on, so both glyphs stay clickable (SCRUM-374)', () => {
+    // The mocked `divIcon` spreads its options onto the icon object.
+    type Icon = { iconSize: [number, number]; iconAnchor: [number, number] };
+    const icon = () => markerAt(POINT.latitude, POINT.longitude)!.icon as Icon;
+
+    const centred = render(<WaveOverlay map={{} as L.Map} points={[POINT]} />);
+    const before = icon();
+    expect(before.iconAnchor).toEqual([before.iconSize[0] / 2, before.iconSize[1] / 2]);
+    centred.unmount();
+
+    render(<WaveOverlay map={{} as L.Map} points={[POINT]} currentsVisible />);
+    const after = icon();
+    expect(after.iconAnchor).toEqual([before.iconSize[0] / 2 - 14, before.iconSize[1] / 2 - 14]);
+  });
 });

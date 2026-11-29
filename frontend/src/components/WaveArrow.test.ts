@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  WAVE_CURRENT_OFFSET_PX,
   buildWaveArrowIcon,
   buildWavePopup,
   generateWaveArrowSvg,
@@ -147,6 +148,26 @@ describe('buildWaveArrowIcon (SCRUM-263)', () => {
 
     expect(icon.options.iconSize).toEqual([46, 46]);
     expect(icon.options.html).toContain('data-tier="high"');
+  });
+});
+
+describe('buildWaveArrowIcon (SCRUM-374)', () => {
+  type Icon = { options: { iconSize: [number, number]; iconAnchor: [number, number] } };
+  const options = (offset?: [number, number]) => (buildWaveArrowIcon(point, offset) as Icon).options;
+
+  it('centres the glyph on its point by default', () => {
+    const { iconSize, iconAnchor } = options();
+
+    expect(iconAnchor).toEqual([iconSize[0] / 2, iconSize[1] / 2]);
+  });
+
+  it('moves the glyph aside, not the marker, when the currents are on', () => {
+    const { iconSize, iconAnchor } = options([WAVE_CURRENT_OFFSET_PX, WAVE_CURRENT_OFFSET_PX]);
+
+    expect(iconAnchor).toEqual([
+      iconSize[0] / 2 - WAVE_CURRENT_OFFSET_PX,
+      iconSize[1] / 2 - WAVE_CURRENT_OFFSET_PX,
+    ]);
   });
 });
 

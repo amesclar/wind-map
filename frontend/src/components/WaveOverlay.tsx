@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import L from 'leaflet';
 import type { UnitSystem, WavePoint, WaveSeriesPoint } from '../types';
 import { fetchPointWaves } from '../api/client';
-import { buildWaveArrowIcon, buildWavePopup } from './WaveArrow';
+import { WAVE_CURRENT_OFFSET_PX, buildWaveArrowIcon, buildWavePopup } from './WaveArrow';
 import { POPUP_OPTIONS } from '../utils/popupPlacement';
 
 interface WaveOverlayProps {
@@ -12,6 +12,11 @@ interface WaveOverlayProps {
   unitSystem?: UnitSystem;
   /** Selected hour for the pop-up, e.g. "Mon 23 Nov 12:00 PST". */
   timeLabel?: string | null;
+  /**
+   * The current chevrons share this lattice, so their glyphs would sit under the arrows (SCRUM-374).
+   * When they are on, arrows step half an icon aside to keep both clickable.
+   */
+  currentsVisible?: boolean;
 }
 
 /**
@@ -40,13 +45,20 @@ function seriesFor(pt: WavePoint): Promise<WaveSeriesPoint[]> {
  * height, period and direction immediately, then fills in the next 48 hours from
  * `/api/waves/point`; a failed series leaves the summary intact rather than the whole pop-up.
  */
-export function WaveOverlay({ map, points, unitSystem = 'imperial', timeLabel = null }: WaveOverlayProps) {
+export function WaveOverlay({
+  map,
+  points,
+  unitSystem = 'imperial',
+  timeLabel = null,
+  currentsVisible = false,
+}: WaveOverlayProps) {
   useEffect(() => {
     if (!map) return;
     let cancelled = false;
+    const offset: [number, number] = currentsVisible ? [WAVE_CURRENT_OFFSET_PX, WAVE_CURRENT_OFFSET_PX] : [0, 0];
     const markers = points.map((point) => {
       const marker = L.marker([point.latitude, point.longitude], {
-        icon: buildWaveArrowIcon(point),
+        icon: buildWaveArrowIcon(point, offset),
         interactive: true,
       }).addTo(map);
       marker.bindPopup(buildWavePopup(point, unitSystem, timeLabel), POPUP_OPTIONS);
@@ -65,7 +77,7 @@ export function WaveOverlay({ map, points, unitSystem = 'imperial', timeLabel = 
       cancelled = true;
       markers.forEach((marker) => marker.remove());
     };
-  }, [map, points, unitSystem, timeLabel]);
+  }, [map, points, unitSystem, timeLabel, currentsVisible]);
 
   return null;
 }
