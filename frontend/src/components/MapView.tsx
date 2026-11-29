@@ -277,7 +277,13 @@ export const MapView: React.FC<MapViewProps> = ({
         speedUnit={speedUnit}
         timeLabel={validTimeLabel}
       />
-      <WaveOverlay map={mapInstance} points={wavePoints} unitSystem={unitSystem} timeLabel={validTimeLabel} />
+      <WaveOverlay
+        map={mapInstance}
+        points={wavePoints}
+        unitSystem={unitSystem}
+        timeLabel={validTimeLabel}
+        currentsVisible={waterCurrentsVisible}
+      />
       {/* Google branding requirement (SCRUM-311): the official Google logo badge, bottom-left */}
       {tileLayerType === 'google_satellite' && (
         <div
