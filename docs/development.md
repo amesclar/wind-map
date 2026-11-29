@@ -1,0 +1,164 @@
+# Development, testing and releasing
+
+Local setup, the test suites, the CI checks, the release process and the rules an AI assistant
+follows in this repository. Deployment is in [deployment.md](deployment.md).
+
+## Local Development Setup
+
+Requires **Node 24** (`frontend/package.json` `engines`) and **Python 3.14** — the same versions CI and the Docker image use.
+
+### Backend (Python)
+
+1. Create and activate a virtual environment:
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
+2. Install dependencies:
+   ```bash
+   pip install -r requirements-dev.txt
+   ```
+   (`requirements.txt` holds pinned runtime dependencies only and is what the Docker image installs; `requirements-dev.txt` adds the pinned test tools.)
+
+#### Updating Python dependencies
+`requirements.txt` and `requirements-dev.txt` are generated and pinned with `==`, so every build installs the same versions, and the top-level `requirements.in` and `requirements-dev.in` are pinned to exact versions too: no `>=` ranges, so a rebuild never resolves something newer than what was tested. Do not edit the generated files by hand. To add or upgrade a package, change the exact version in `requirements.in` (runtime) or `requirements-dev.in` (tests), then regenerate in the same Python and OS as the Docker image, run the tests, and commit all changed files:
+```bash
+docker run --rm -v "$PWD":/w -w /w python:3.14-alpine sh -c \
+  "pip install -q pip-tools && \
+   pip-compile -q --strip-extras --annotation-style=line -o requirements.txt requirements.in && \
+   pip-compile -q --strip-extras --annotation-style=line -o requirements-dev.txt requirements-dev.in"
+```
+To upgrade everything to the latest allowed versions, add `--upgrade` to both `pip-compile` commands.
+3. Run backend tests:
+   ```bash
+   pytest backend/tests
+   ```
+4. Start development backend server:
+   ```bash
+   uvicorn backend.app.main:app --reload --port 5005
+   ```
+
+### Frontend (Node.js)
+
+1. Navigate to `frontend/`:
+   ```bash
+   cd frontend
+   npm install
+   ```
+2. Start Vite development server:
+   ```bash
+   npm run dev
+   ```
+3. Open **http://localhost:5173** (API requests are automatically proxied to port 5005).
+
+Cross-origin API access is off by default. If you call the API from another origin, set `CORS_ORIGINS` (comma-separated), e.g. `CORS_ORIGINS=http://localhost:3000`; `GET` and `POST` are the methods it allows, since no route serves anything else.
+
+`NWS_USER_AGENT` identifies the app to NOAA's NDFD API (`api.weather.gov`, the *NOAA NWS NDFD* model). NWS asks every client to send an application name and a contact address and answers `403` to an empty User-Agent, so set it to something like `NWS_USER_AGENT="wind-map/0.11 (you@example.com)"`. When it is unset the app sends `wind-map (+https://github.com/amesclar/wind-map)` and logs a warning at startup naming the variable, so a missing contact shows up in `docker logs` instead of in NOAA's traffic.
+
+## Versioning
+
+The app version follows the release version. The `VERSION` file in the project root (e.g. `0.8.2`) is the single source of truth: the backend reports it from `GET /api/health` and the API docs, and the navbar shows it. For each release `vX.Y.Z`, update `VERSION` and `frontend/package.json` to `X.Y.Z` before tagging:
+
+```bash
+echo "X.Y.Z" > VERSION
+(cd frontend && npm version X.Y.Z --no-git-tag-version --allow-same-version)
+```
+
+Tests fail if the two files disagree.
+
+The displayed version also carries the short commit hash, e.g. `v0.8.2-2af202f` in the navbar and `"version": "0.8.2-2af202f"` from `/api/health`, so a running build can be traced to a commit. `VERSION`, `frontend/package.json` and release tags stay plain `X.Y.Z` / `vX.Y.Z`; the hash is build metadata. `scripts/rebuild-container.sh` passes it as the `GIT_SHA` build arg (the `Dockerfile` gives it to the Vite build and the backend); a local frontend build falls back to `git rev-parse --short HEAD`, and a build with no hash shows plain `X.Y.Z`. When the user asks for a build to test, bump the last digit as well (`0.8.2` -> `0.8.3`): that is not a release, so it needs no release notes or tag.
+
+Every release also ships release notes in `release-notes/x-x-x.md` (dots replaced by hyphens, e.g. `0-8-2.md`), committed with the version bump and used for the GitHub release.
+
+---
+
+## AI coding rules
+
+`.kiro/steering/*.md` is the single source of truth for the project rules, and Kiro reads it directly. `python scripts/sync-ai-rules.py` renders the complete body for every other agent, and the generated files must not be edited by hand: a pytest test fails when one is stale.
+
+- **`AGENTS.md`** (Freebuff and Codebuff): the complete rule body. Freebuff reads up to 64,000 characters, so there is no byte budget and no second tier.
+- **`GEMINI.md` and `.config/antigravity/instructions.md`** (Antigravity): the same complete body.
+- **`.freebuff/rules.md`** (Freebuff): the same body plus the workflow inventory — the skills in `.agents/skills/` and the Kiro post-task hook.
+
+To change a rule, edit `.kiro/steering/`, run `python scripts/sync-ai-rules.py`, and commit the steering change with the regenerated `AGENTS.md`, `GEMINI.md`, `.config/antigravity/instructions.md` and `.freebuff/rules.md`.
+
+---
+
+## Testing
+
+Backend test suite coverage includes:
+- Health check verification
+- Database seeding with default location (Oak Harbor, WA)
+- Location reads and creation (duplicate detection included), and that the delete route is gone
+- Open-Meteo weather forecast retrieval (16 data points over 48 hours)
+- 30-minute SQLite caching verification (<0.5s response time on cache hit)
+- Mathematical conversion helpers (wind speed units, temperature, cardinal degrees)
+- Point weather endpoint — arbitrary lat/lon forecast with correct N/S/E/W name formatting and coordinate validation
+- Wind grid endpoint — bounding box grid generation, per-point caching, batch Open-Meteo fetch, bbox/dimension validation, and one upstream call per UTC day for an hour range
+- Ocean currents — marine grid and point endpoints, the 240-hour limit, land points dropped and cached, the schema v4 `grid_currents_cache` table, and the shared retry/quota path
+- Ocean waves — the grid and point endpoints, the snapped-cell land filter, the 240-hour limit, the schema 10 `grid_waves_cache` table and the shared retry/quota path
+- Tides — the point endpoint, the 240-hour limit, land and water points, and the shared quota path
+- Documentation — every production module, API route and architecture-tree path named in the README, every `# ` section of `docs/product-requirements.md` listed in the documentation rule, and every relative link in the README and `docs/` resolving (`backend/tests/test_docs.py`), plus the generated AI rule files (`test_ai_rules_sync.py`)
+- Open-Meteo retries, `Retry-After` handling and the quota 503 with its reset time
+
+Frontend test suite coverage includes:
+- Wind barb SVG generation (feather counts, pennants, calm circles, direction encoding, temperature color, label rendering)
+- Grid wind barb SVG and marker icons (temperature color with green fallback, barb counts by speed, calm circle, rotation, selected highlight ring)
+- Barb pop-up values in the chosen units, and the barb highlight clearing when a saved location is picked
+- Forecast window maths (steps, snapping, day marks, labels) and the selector's arrows, keyboard, Now and play behaviour with the model metadata
+- Both pop-ups naming the selected forecast hour, and the whole map moving when it changes
+- Image header, footer and file name (local and UTC time, model, units, attribution, version), the legend in each speed unit, and the captured composition
+- `fetchWindGrid` and `fetchPointWeather` API client functions (endpoint URLs, query params, error handling)
+- `MapSettingsModal` wind overlay toggle (aria-pressed state, callback direction)
+- `PreferencesModal` controls, close buttons, and saved preferences restored on reload
+- Map stacking context isolation, selected-marker highlight and pop-ups in the chosen units
+- Full App integration: initial load, map marker click and selection, and a lookup from the search box
+- Quota warning: reset-time formatting, the 503 parsed into a warning, and one dialog per reset window
+- Wind colour legend stacking above the Leaflet panes
+- Base maps — the six bases and how each is mounted, the paper chart's coverage clip and tile-failure notices, the OpenStreetMap range-export restriction, and the Seamap layer's lazy load and export readiness
+- Model availability: the published-run times behind the refresh button, nulls for composites included
+- Export ranges — planning, pacing, the ZIP and multi-page PDF output, and the capture-readiness wait
+- Current chevrons (tier by speed, rotation, land filtering), the currents overlay and its pop-up, the shared tier range formatter, the top-left currents key, and the Water Currents toggle's aria state and independence from both wind layers
+
+
+Run tests locally via:
+
+```bash
+# Backend
+pytest backend/tests
+
+# Frontend
+cd frontend && npm run test -- --run
+
+# Frontend lint (TypeScript + React hooks rules, zero warnings)
+cd frontend && npm run lint
+
+# Frontend type check, including test files
+cd frontend && npm run typecheck
+
+# Backend suite inside the Docker test stage, which adds the bash that the
+# shipped image omits; a plain `docker build .` still produces the runtime image
+docker build --target test -t wind-map:test . && docker run --rm wind-map:test pytest --cov
+```
+
+Backend tests use a temporary database per test and block real Open-Meteo calls (`backend/tests/conftest.py`); use the `open_meteo` fixture to stub responses. Frontend tests share a Leaflet mock and data builders in `frontend/src/test/`.
+
+## Quality and Security Checks
+
+GitHub Actions runs these on every pull request to `develop` or `master` and on pushes to those branches (`.github/workflows/`):
+
+| Check | What it does | Run locally |
+| :--- | :--- | :--- |
+| Ruff | Python lint, including security and `UP` pyupgrade rules, and formatting (`ruff.toml`) | `ruff check . && ruff format --check .` |
+| pytest coverage | Backend tests; fails below the threshold in `.coveragerc` | `pytest --cov` |
+| pip-audit | Known vulnerabilities in `requirements.txt` | `pip-audit -r requirements.txt` |
+| ESLint, `tsc` | Frontend lint and type-check | `cd frontend && npm run lint && npm run typecheck` |
+| Vitest coverage | Frontend tests; fails below the thresholds in `frontend/vitest.config.ts` | `cd frontend && npm run test:coverage` |
+| `npm audit` | Fails on high or critical advisories in production dependencies; the full audit is informational | `cd frontend && npm audit --omit=dev` |
+| Docker build, smoke test, Trivy | Builds the image, checks `/api/health`, fails on fixable HIGH or CRITICAL vulnerabilities | `docker build -t wind-map:ci .` |
+| CodeQL | Static analysis for Python and JavaScript/TypeScript (also weekly) | runs on GitHub |
+| Dependabot | Weekly update PRs for pip, npm, Docker and GitHub Actions (target `develop`) | runs on GitHub |
+
+Coverage floors are 97% for the backend (`.coveragerc`) and 94% statements / 87% branches / 93% functions / 96% lines for the frontend (`frontend/vitest.config.ts`), each at the measured baseline rounded down (SCRUM-349). They ratchet up with the release that lifts the baseline and come down only with a linked ticket that says why, so CI fails on a real drop instead of tolerating one.
+
+Ruff enforces lint and formatting: `ruff check .` includes the `UP` pyupgrade rules, and `ruff format --check .` fails on unformatted Python. Both run in CI. The formatting-only commit is listed in `.git-blame-ignore-revs`, so `git blame` skips it once that file is configured in your clone (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).

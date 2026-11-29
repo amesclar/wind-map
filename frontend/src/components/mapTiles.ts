@@ -345,7 +345,7 @@ export const NONNA_NOTICE = 'Not for navigation';
 /**
  * The CHS clickwrap requires a derivative notice wherever its data appears in another product, and
  * that the inclusion must not read as an endorsement by CHS or DFO. The full wording is in
- * `requirements.md`; this is the sentence the toggle carries.
+ * `docs/product-requirements.md`; this is the sentence the toggle carries.
  */
 export const NONNA_DERIVATIVE_NOTICE =
   'This product has been produced by Wind Map and includes data provided by the Canadian Hydrographic Service of the Department of Fisheries and Oceans. The incorporation of that data does NOT constitute an endorsement by CHS or DFO of this product.';
