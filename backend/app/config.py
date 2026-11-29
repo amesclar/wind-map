@@ -63,6 +63,10 @@ CORS_ORIGINS = parse_cors_origins(os.getenv("CORS_ORIGINS"))
 # test suite open. The value comes from Secret Manager on Cloud Run, never from the image.
 APP_PASSWORD = os.getenv("APP_PASSWORD", "").strip()
 
+# SQLite replication (SCRUM-134, SCRUM-350): set on Cloud Run, unset locally. The readiness
+# endpoint reports whether the replica is configured for this instance.
+LITESTREAM_BUCKET = os.getenv("LITESTREAM_BUCKET", "").strip()
+
 # Default seeded location
 DEFAULT_LOCATION = {
     "name": "Oak Harbor, WA",

@@ -72,6 +72,15 @@ async def preload() -> None:
     await asyncio.to_thread(_bits)
 
 
+def available() -> bool:
+    """True when the mask is loaded and readable (SCRUM-350).
+
+    `preload()` has already inflated it by the time a request runs, so this is a cache lookup; a
+    corrupt or missing asset is cached as None and reported here instead of silently failing open.
+    """
+    return _bits() is not None
+
+
 def is_land(latitude: float, longitude: float) -> bool:
     """True when the 1 km cell containing the point is land; False when the mask is unavailable."""
     bits = _bits()

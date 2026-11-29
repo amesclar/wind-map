@@ -14,7 +14,7 @@ from backend.app.auth import BasicAuthMiddleware
 from backend.app.config import APP_VERSION, CARTO_API_KEY, CORS_ORIGINS, STATIC_DIR
 from backend.app.database import clean_expired_cache, init_db
 from backend.app.routers import currents, feedback, geocode, grid, locations, maps, quota, tides, waves, weather
-from backend.app.services import land_mask, open_meteo, open_meteo_usage
+from backend.app.services import land_mask, open_meteo, open_meteo_usage, readiness
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -147,6 +147,17 @@ app.include_router(maps.router)
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "version": APP_VERSION}
+
+
+@app.get("/api/ready")
+def readiness_check():
+    """Whether this instance can serve traffic, per dependency (SCRUM-350).
+
+    Liveness stays on `/api/health`; this answers 503 when the database or the land mask is
+    missing, so a broken deploy fails its smoke test and an uptime check can alert on it.
+    """
+    body = readiness.snapshot()
+    return JSONResponse(body, status_code=200 if body["status"] != readiness.UNAVAILABLE else 503)
 
 
 @app.get("/api/config")

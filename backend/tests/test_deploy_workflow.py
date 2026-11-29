@@ -27,6 +27,18 @@ def test_deploy_passes_the_jira_settings_feedback_needs():
     assert "JIRA_EMAIL=$JIRA_EMAIL" in env_line
 
 
+def test_deploy_waits_for_readiness_and_the_expected_version():
+    """SCRUM-350: liveness alone passed a deploy whose database restore or land mask had failed."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    smoke = text.split("Smoke test the deployment", 1)[1]
+
+    assert "/api/ready" in smoke
+    assert "/api/health" not in smoke
+    assert 'version="$(cat VERSION)"' in smoke
+    assert 'grep -q "\\"version\\":\\"$version"' in smoke
+    assert '"status":"ok"' in smoke
+
+
 def test_only_master_deploys_automatically():
     """A merge into develop rebuilds the local container; it must not replace the public service."""
     text = WORKFLOW.read_text(encoding="utf-8")
