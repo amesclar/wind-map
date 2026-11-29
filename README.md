@@ -78,10 +78,14 @@ wind-map/
     │   │                        # ForecastTimeSelector, AutocompleteDropdown, MapExportControl, MapExportDialog
     │   │                        # and its fields (ExportModeField, ExportRangeFields, ExportFormatFields,
     │   │                        # ExportRangeStatus, ExportTimesFields, mapExportOptions.ts),
+    │   │                        # MapNotices.tsx (the notice stack over the map), locationMarker.ts (the
+    │   │                        # saved-location icon and pop-up),
     │   │                        # MapSettingsModal, PreferencesModal, QuotaWarningDialog,
     │   │                        # FeedbackModal, mapTiles.ts (base, chart, seamark & NONNA configs) and
     │   │                        # seamapLayer.ts (the lazily imported MapLibre style)
-    │   ├── hooks/               # useSettings.ts (map settings, unit preferences, timezone), useLocations.ts,
+    │   ├── hooks/               # useMapInstance.ts (the Leaflet map, its zoom and the export registration),
+    │   │                        # useSavedLocationMarkers.ts (markers, fly-to, pop-up tide),
+    │   │                        # useSettings.ts (map settings, unit preferences, timezone), useLocations.ts,
     │   │                        # useForecast.ts (useAllWeather), useWindGrid.ts, useCurrentGrid.ts (240 h
     │   │                        # guard, abort, silent failure), useWaveGrid.ts, useMapExport.ts (capture &
     │   │                        # ranges), useBaseLayers.ts (bases, chart, seamarks & depth), useDataRefresh.ts,

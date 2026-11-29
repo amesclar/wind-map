@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TidePointResponse } from '../types';
-import { buildLocationPopup } from '../components/MapView';
+import { buildLocationPopup } from '../components/locationMarker';
 import { buildGridPointPopup } from '../components/WindOverlay';
 import { makeLocation } from '../test/fixtures';
 import {
