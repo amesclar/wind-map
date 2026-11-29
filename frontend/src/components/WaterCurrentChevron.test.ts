@@ -97,6 +97,16 @@ describe('buildCurrentPopup (SCRUM-99)', () => {
     expect(el.textContent).toContain('Mon 23 Nov 12:00 PST');
   });
 
+  it('carries the shared tide slot for its own point (SCRUM-375)', () => {
+    const el = parse(buildCurrentPopup(point, 'knots'));
+
+    const slot = el.querySelector<HTMLElement>('[data-tide-slot]');
+    expect(slot).not.toBeNull();
+    expect(slot!.dataset.tideLat).toBe(String(point.latitude));
+    expect(slot!.dataset.tideLon).toBe(String(point.longitude));
+    expect(slot!.textContent).toBe(''); // filled on popupopen, not by the builder
+  });
+
   it('converts knots into the chosen speed unit', () => {
     expect(parse(buildCurrentPopup(point, 'kmh')).textContent).toContain('2.4 km/h');
     expect(parse(buildCurrentPopup(point, 'mph')).textContent).toContain('1.5 mph');
