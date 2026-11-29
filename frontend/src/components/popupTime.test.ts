@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildLocationPopup } from './MapView';
+import { buildLocationPopup } from './locationMarker';
 import { buildGridPointPopup } from './WindOverlay';
 import { makeForecast, makeLocation } from '../test/fixtures';
 
