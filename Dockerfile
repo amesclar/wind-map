@@ -22,7 +22,7 @@ RUN npm run build
 # ==========================================
 # Stage 2: Install Python dependencies (SCRUM-102)
 # ==========================================
-FROM python:3.14-alpine AS python-deps
+FROM python:3.15-alpine AS python-deps
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
@@ -33,7 +33,7 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 # tests run scripts/rebuild-container.sh through /bin/bash, so the suite needs this stage:
 #   docker build --target test -t wind-map:test . && docker run --rm wind-map:test pytest --cov
 # It stays before the runtime stage so a plain `docker build .` still ends on the runtime image.
-FROM python:3.14-alpine AS test
+FROM python:3.15-alpine AS test
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -63,7 +63,7 @@ CMD ["pytest", "--cov"]
 # embeds golang.org/x/net v0.60.0 and go-jose v4.1.4, which the image scan reports as fixable HIGH
 # advisories (CVE-2026-78661, CVE-2026-116587). Those two modules are raised to their fixed versions
 # here; the release's own code is untouched, and the checkout is checked against the pinned commit.
-FROM golang:1.26-alpine AS litestream-builder
+FROM golang:1.27-alpine AS litestream-builder
 
 ARG LITESTREAM_VERSION="0.5.18"
 ARG LITESTREAM_COMMIT="057d39564c75ebd67ba042410a7ffa05ad4c242d"
@@ -84,7 +84,7 @@ RUN go get golang.org/x/net@v0.62.0 github.com/go-jose/go-jose/v4@v4.1.6 \
 # ==========================================
 # Stage 5: Python Backend Runtime (Alpine, no bash, build tools or test deps)
 # ==========================================
-FROM python:3.14-alpine AS runtime
+FROM python:3.15-alpine AS runtime
 WORKDIR /app
 
 # Build metadata (SCRUM-159): the same short commit hash the frontend was built with, so
