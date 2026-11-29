@@ -1,4 +1,8 @@
-"""Application configuration settings."""
+"""Application settings: paths, environment, timeouts and the re-exported catalogue.
+
+The model table lives in `model_catalogue.py` and the map-layer limits in `limits.py`
+(SCRUM-367); both are re-exported here so `config` stays the one import site it was.
+"""
 
 import os
 import re
@@ -98,7 +102,6 @@ LAND_ELEVATION_THRESHOLD_M = 0.5
 # saved-location and ad-hoc point forecasts. It cannot serve the wind grid — one request per
 # point — so the grid, the gradient and the currents stay on Open-Meteo.
 NWS_BASE_URL = "https://api.weather.gov"
-NWS_MODEL = "nws_ndfd"
 NWS_TIMEOUT_SECONDS = 15.0
 # Same attempt budget as the Open-Meteo client (SCRUM-106): one retry pair covers a 503 blip.
 NWS_RETRIES = 2
@@ -121,9 +124,6 @@ def nws_user_agent_is_custom() -> bool:
 
 
 NWS_USER_AGENT = nws_user_agent()
-# Models served by a provider other than Open-Meteo. The wind grid asks Open-Meteo for its default
-# instead of sending an id Open-Meteo does not know.
-PROVIDER_ONLY_MODELS = frozenset({NWS_MODEL})
 
 # Open-Meteo HTTP client (SCRUM-92: one place for timeouts and retries)
 OPEN_METEO_TIMEOUT_SECONDS = 15.0  # single-point forecast
@@ -152,128 +152,6 @@ GCP_MAP_KEY = os.getenv("GCP_MAP_KEY", "").strip()
 GOOGLE_MAPS_SESSION_CACHE_TTL_SECONDS = 13 * 24 * 3600  # 13 days (Google tokens valid for 14)
 GOOGLE_MAPS_CREATE_SESSION_URL = "https://tile.googleapis.com/v1/createSession"
 
-# Supported weather models
-AVAILABLE_MODELS = [
-    {"id": "best_match", "name": "Open-Meteo (Best Match)"},
-    {"id": "ecmwf_ifs", "name": "ECMWF IFS HRES 9 km"},
-    {"id": "ecmwf_aifs025_single", "name": "ECMWF AIFS (AI)"},
-    {"id": "gfs_seamless", "name": "NOAA GFS Seamless"},
-    {"id": "ncep_rrfs_north_america", "name": "RRFS (North America)"},
-    {"id": "gem_seamless", "name": "CMC GEM Seamless"},
-    {"id": "icon_seamless", "name": "DWD ICON Seamless"},
-    {"id": NWS_MODEL, "name": "NOAA NWS NDFD"},
-]
-MODEL_IDS = frozenset(m["id"] for m in AVAILABLE_MODELS)
-# Retired model ids are answered as their replacement for one release (SCRUM-226), so a cached
-# frontend that still sends `ecmwf_ifs04` gets ECMWF values instead of a 422.
-MODEL_ALIASES: dict[str, str] = {"ecmwf_ifs04": "ecmwf_ifs"}
-DEFAULT_MODEL = "best_match"  # Open-Meteo picks the best model; no `models` param is sent
-DEFAULT_TIMEZONE = "America/Los_Angeles"  # Pacific, per requirements
-
-# Forecast shape: 16 slices every 3 hours = 48 hours, starting at the current hour.
-FORECAST_POINTS = 16
-FORECAST_STEP_HOURS = 3
-# Hourly data starts at local midnight, so the last slice can be up to
-# 23 + (16 - 1) * 3 = 68 hours in; 4 days (96 hours) covers that with a margin.
-FORECAST_DAYS = 4
-if not 23 + (FORECAST_POINTS - 1) * FORECAST_STEP_HOURS < FORECAST_DAYS * 24:
-    raise ValueError("FORECAST_DAYS too small for FORECAST_POINTS and FORECAST_STEP_HOURS")
-
-# Per-model forecast metadata (SCRUM-115). The UI shows the update cadence, the time horizon and
-# the derived run times, and `/api/weather/grid?time=` only accepts hours inside the selected
-# model's horizon. This table is the single source of truth since the static model guide was
-# removed (SCRUM-232); each entry names the Open-Meteo doc page its cadence and horizon come from.
-# Horizons are capped at Open-Meteo's 16-day maximum.
-MODEL_METADATA: dict[str, dict[str, object]] = {
-    # Composite: Open-Meteo's documented 7-day default (https://open-meteo.com/en/docs).
-    "best_match": {"update_hours": 1, "update_cycles_utc": list(range(24)), "horizon_hours": 168},
-    # https://open-meteo.com/en/docs/ecmwf-api — IFS HRES 9 km, 6-hourly, 15 days.
-    "ecmwf_ifs": {"update_hours": 6, "update_cycles_utc": [0, 6, 12, 18], "horizon_hours": 360},
-    # https://open-meteo.com/en/docs/ecmwf-api — AIFS 0.25° (SCRUM-227): 6-hourly cycles and
-    # natively 6-hourly steps, which Open-Meteo interpolates to hourly; no wind gusts at all.
-    "ecmwf_aifs025_single": {"update_hours": 6, "update_cycles_utc": [0, 6, 12, 18], "horizon_hours": 360},
-    # https://open-meteo.com/en/docs/gfs-api — GFS, 6-hourly, 16 days.
-    "gfs_seamless": {"update_hours": 6, "update_cycles_utc": [0, 6, 12, 18], "horizon_hours": 384},
-    # https://open-meteo.com/en/docs/gfs-api — NOAA RRFS North America (SCRUM-231), NOAA's
-    # successor to HRRR/NAM: 13 km, hourly values on 6-hourly cycles, documented 84 h. The last
-    # hours can still be null until the next cycle publishes (measured 79 h on 2026-11-26), and
-    # the grid only covers North America (SCRUM-229); the label says so.
-    "ncep_rrfs_north_america": {"update_hours": 6, "update_cycles_utc": [0, 6, 12, 18], "horizon_hours": 84},
-    # https://open-meteo.com/en/docs/gem-api — seamless blend (SCRUM-228) of the 12-hourly global
-    # GEM with the 6-hourly regional RDPS and HRDPS runs; Open-Meteo caps the API at 10 days.
-    "gem_seamless": {"update_hours": 6, "update_cycles_utc": [0, 6, 12, 18], "horizon_hours": 240},
-    # https://open-meteo.com/en/docs/dwd-api — ICON global, 6-hourly, 7.5 days.
-    "icon_seamless": {"update_hours": 6, "update_cycles_utc": [0, 6, 12, 18], "horizon_hours": 180},
-    # NDFD grids are re-issued hourly (measured `updateTime` 19:51 UTC at SEW, 19:15 UTC at KEY on
-    # 2026-11-25) rather than on fixed cycles, and reach 7.5 to 8 days; 7 days is safe for every
-    # office and covers the app's 48-hour window twice over (SCRUM-245).
-    "nws_ndfd": {"update_hours": 1, "update_cycles_utc": list(range(24)), "horizon_hours": 168},
-}
-if set(MODEL_METADATA) != MODEL_IDS:
-    raise ValueError("MODEL_METADATA must describe every entry in AVAILABLE_MODELS")
-
-
-# Model publication times (SCRUM-256). `MODEL_METADATA` gives the cycle boundary, which is when a
-# run starts, not when Open-Meteo finishes publishing it (measured 3 to 8 hours later). Each model's
-# `meta.json` is the only place the publication time is exposed. Only models with one upstream run
-# are listed: `best_match` and the seamless blends are composites with no file, and GEM's metadata
-# has been frozen since 2026-05-26 even though its forecast still updates, so those keep the cycle.
-MODEL_AVAILABILITY_URL = "https://api.open-meteo.com/data/{model}/static/meta.json"
-MODEL_AVAILABILITY_IDS: dict[str, str] = {
-    "gfs_seamless": "ncep_gfs025",
-    "ecmwf_ifs": "ecmwf_ifs025",
-    "ecmwf_aifs025_single": "ecmwf_aifs025_single",
-    # The global ICON run, deliberately not EU/D2: the refinements publish sooner but cover Europe
-    # only, so the global run is the clock that never enables a refresh early elsewhere.
-    "icon_seamless": "dwd_icon",
-}
-if not set(MODEL_AVAILABILITY_IDS) <= MODEL_IDS:
-    raise ValueError("MODEL_AVAILABILITY_IDS names a model that is not selectable")
-MODEL_AVAILABILITY_TIMEOUT_SECONDS = 3.0  # a freshness hint must never delay anything
-MODEL_AVAILABILITY_CACHE_SECONDS = 600  # ten minutes, failures included
-
-
-def model_metadata(model: str) -> dict[str, object]:
-    """Metadata for `model`; unknown ids fall back to the default model's entry."""
-    return MODEL_METADATA.get(model, MODEL_METADATA[DEFAULT_MODEL])
-
-
-def model_horizon_hours(model: str) -> int:
-    return int(model_metadata(model)["horizon_hours"])
-
-
-def model_horizon_days(model: str) -> int:
-    """Whole days needed to cover the model's horizon (Open-Meteo caps a request at 16)."""
-    return min(16, -(-model_horizon_hours(model) // 24))
-
-
-# Cache keys round coordinates to 2 decimals (~1.1 km), for point and grid caches.
-COORD_CACHE_PRECISION = 2
-
-# Wind grid limits (per axis) to prevent runaway requests. Open-Meteo charges one call per point
-# against 600 per minute (SCRUM-194), so 20 x 20 = 400 points leaves 200 for a pan inside the same
-# window; the previous 30 x 30 = 900 could never fit and always ended in a quota 503.
-GRID_MAX_DIM = 20
-
-# Open-Meteo answers 414 Request-URI Too Large to a URL holding hundreds of coordinates (SCRUM-192),
-# so a view is fetched in chunks of at most this many points (~3.3 KB per request).
-GRID_REQUEST_MAX_POINTS = 150
-
-# Ocean currents (SCRUM-96): MeteoFrance SMOC via Open-Meteo Marine covers 10 days hourly,
-# which is the layer's horizon regardless of the selected weather model.
-CURRENT_HORIZON_HOURS = 240
-
-# Ocean waves (SCRUM-233): the Marine API's wave fields cover the same 10 days hourly, again
-# independent of the selected weather model. An inland request is snapped to the nearest sea
-# cell, so a value farther than half the grid spacing from the requested point is treated as
-# no waves; a single point has no spacing, so it uses a fixed tolerance. The floor keeps a very
-# fine grid from discarding coastal cells that the coarse wave models legitimately answer with.
-WAVES_HORIZON_HOURS = 240
-WAVES_POINT_LAND_TOLERANCE_KM = 5.0
-WAVES_MIN_LAND_TOLERANCE_KM = 3.0
-
-# A new location within this many degrees (~500 m) of a saved one is treated as the same.
-DUPLICATE_LOCATION_RADIUS_DEG = 0.005
 
 # In-app feedback (SCRUM-179): POST /api/feedback files a Jira issue through one service account.
 # The feature is on only when the base URL, email and API token are all set; the credentials come
@@ -330,3 +208,37 @@ TRUSTED_PROXY_IPS = _ip_set("TRUSTED_PROXY_IPS")
 def feedback_enabled() -> bool:
     """True when every Jira setting needed to file a ticket is present."""
     return bool(JIRA_BASE_URL and JIRA_EMAIL and JIRA_API_TOKEN)
+
+
+# The model catalogue and the layer limits moved to their own modules (SCRUM-367); they are
+# re-exported here so every existing `from backend.app.config import ...` keeps working.
+from backend.app.limits import (  # noqa: E402,F401
+    COORD_CACHE_PRECISION,
+    CURRENT_HORIZON_HOURS,
+    DUPLICATE_LOCATION_RADIUS_DEG,
+    GRID_MAX_DIM,
+    GRID_REQUEST_MAX_POINTS,
+    WAVES_HORIZON_HOURS,
+    WAVES_MIN_LAND_TOLERANCE_KM,
+    WAVES_POINT_LAND_TOLERANCE_KM,
+)
+from backend.app.model_catalogue import (  # noqa: E402,F401
+    AVAILABLE_MODELS,
+    DEFAULT_MODEL,
+    DEFAULT_TIMEZONE,
+    FORECAST_DAYS,
+    FORECAST_POINTS,
+    FORECAST_STEP_HOURS,
+    MODEL_ALIASES,
+    MODEL_AVAILABILITY_CACHE_SECONDS,
+    MODEL_AVAILABILITY_IDS,
+    MODEL_AVAILABILITY_TIMEOUT_SECONDS,
+    MODEL_AVAILABILITY_URL,
+    MODEL_IDS,
+    MODEL_METADATA,
+    NWS_MODEL,
+    PROVIDER_ONLY_MODELS,
+    model_horizon_days,
+    model_horizon_hours,
+    model_metadata,
+)

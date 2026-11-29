@@ -8,7 +8,7 @@ import pytest
 
 from backend.app.config import COORD_CACHE_PRECISION as CACHE_PRECISION
 from backend.app.config import GRID_MAX_DIM, GRID_REQUEST_MAX_POINTS
-from backend.app.services import grid_weather_service
+from backend.app.services import grid_weather_cache
 from backend.app.services.grid_box import grid_points
 from backend.app.services.grid_weather_service import get_grid_wind
 from backend.app.services.open_meteo import QuotaExceededError
@@ -526,7 +526,7 @@ def test_read_cached_points_issues_one_query_for_a_full_view(monkeypatch):
     from contextlib import contextmanager
 
     from backend.app.database import db_connection
-    from backend.app.services import grid_weather_service as service
+    from backend.app.services import grid_weather_cache as service
 
     points = [(47.0 + r * 0.01, -122.0 + c * 0.01) for r in range(GRID_MAX_DIM) for c in range(GRID_MAX_DIM)]
     now = time.time()
@@ -565,7 +565,7 @@ def test_read_cached_points_issues_one_query_for_a_full_view(monkeypatch):
 
     monkeypatch.setattr(service, "db_connection", counting_connection)
 
-    results, missing = service._read_cached_points(points, "best_match", "current", now)
+    results, missing = service.read_cached_points(points, "best_match", "current", now)
 
     assert seen["proxy"].queries == 1
     assert missing == []
@@ -662,7 +662,7 @@ async def test_a_forecast_hour_grid_writes_in_one_transaction(open_meteo, monkey
     # transactions on top of the read (SCRUM-274).
     open_meteo.respond(grid_payload(grid_hourly_item("2026-11-25T12:00")))
     opens: list[str] = []
-    real_connection = grid_weather_service.db_connection
+    real_connection = grid_weather_cache.db_connection
 
     @contextmanager
     def counting():
@@ -670,7 +670,7 @@ async def test_a_forecast_hour_grid_writes_in_one_transaction(open_meteo, monkey
         with real_connection() as conn:
             yield conn
 
-    monkeypatch.setattr(grid_weather_service, "db_connection", counting)
+    monkeypatch.setattr(grid_weather_cache, "db_connection", counting)
 
     await get_grid_wind([(48.0, -122.0)], "best_match", datetime(2026, 11, 25, 12, tzinfo=UTC))
 
