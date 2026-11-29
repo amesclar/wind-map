@@ -9,6 +9,7 @@ drift from the code they describe.
 import re
 from pathlib import Path
 
+from backend.app import config
 from backend.app.main import app
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,6 +39,23 @@ PARAMETER = re.compile(r"\{[^}]*\}")
 TABLE_ROW = re.compile(r"^\| `(GET|POST|DELETE)`\s*\|\s*`([^`]+)`", re.MULTILINE)
 TOP_LEVEL_TREE_ROW = re.compile(r"^(?:├|└)── (\S+)", re.MULTILINE)
 HEADING = re.compile(r"^# (.+)$", re.MULTILINE)
+# SCRUM-361: the README states each model's horizon once, in the forecast-time bullet.
+HORIZON = re.compile(r"(?P<days>[\d.]+)(?: days)? for (?P<name>[^,)]+)")
+FORECAST_TIME_BULLET = "- **Forecast-time data:**"
+RELEASE_NOTE_HEADING = re.compile(r"^# Release Notes - v(?P<version>[\d.]+)$", re.MULTILINE)
+
+# Config is the source of truth for the model table; the README names each model in its own words.
+# Map the ids to those short names so a model added or retuned in config.py alone fails here.
+MODEL_SHORT_NAMES = {
+    "best_match": "Open-Meteo Best Match",
+    "ecmwf_ifs": "ECMWF IFS",
+    "ecmwf_aifs025_single": "ECMWF AIFS",
+    "gfs_seamless": "NOAA GFS",
+    "ncep_rrfs_north_america": "NOAA RRFS",
+    "gem_seamless": "CMC GEM",
+    "icon_seamless": "DWD ICON",
+    "nws_ndfd": "NOAA NWS NDFD",
+}
 TICKET_SUFFIX = re.compile(r"\s*\(SCRUM-[^)]*\)$")
 BACKTICKED = re.compile(r"`([^`]+)`")
 
@@ -110,3 +128,50 @@ def test_every_requirements_section_is_named_in_the_documentation_rule():
     assert headings, "requirements.md has no top-level `# ` sections"
     missing = [heading for heading in headings if f"`{heading}`" not in rule]
     assert missing == [], f"Add these to the Format Consistency rule in documentation.md: {missing}"
+
+
+def forecast_time_bullet() -> str:
+    """The README bullet that states every model's horizon (SCRUM-361)."""
+    for line in readme().splitlines():
+        if line.startswith(FORECAST_TIME_BULLET):
+            return line
+    raise AssertionError(f"the README has no {FORECAST_TIME_BULLET!r} bullet")
+
+
+def readme_horizons() -> dict[str, float]:
+    """`model short name -> days` from that bullet, e.g. `ECMWF IFS -> 15`."""
+    return {name.strip(): float(days) for days, name in HORIZON.findall(forecast_time_bullet())}
+
+
+def test_the_readme_names_every_selectable_model():
+    """A model added to AVAILABLE_MODELS must be named for the reader, not only in config.py."""
+    text = readme()
+    missing = [model["name"] for model in config.AVAILABLE_MODELS if model["name"] not in text]
+    assert missing == [], f"Name these models in the README: {missing}"
+
+
+def test_every_model_horizon_in_the_readme_matches_the_config():
+    """Config is the source of truth, so a retuned horizon must not leave the README stale."""
+    horizons = readme_horizons()
+    assert horizons, "the forecast-time bullet states no model horizons"
+
+    mismatched: dict[str, dict[str, float | None]] = {}
+    for model in config.AVAILABLE_MODELS:
+        short = MODEL_SHORT_NAMES.get(model["id"])
+        assert short, f"Add {model['id']} to MODEL_SHORT_NAMES and to the README horizon sentence"
+        expected = config.MODEL_METADATA[model["id"]]["horizon_hours"] / 24
+        documented = horizons.get(short)
+        if documented is None or abs(documented - expected) > 1e-9:
+            mismatched[model["id"]] = {"readme_days": documented, "config_days": expected}
+    assert mismatched == {}, f"The README horizon disagrees with config.MODEL_METADATA: {mismatched}"
+
+
+def test_the_release_note_for_version_exists_and_names_it():
+    """A version bump without its notes used to pass CI; the notes are part of the release."""
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    note = ROOT / "release-notes" / f"{version.replace('.', '-')}.md"
+    assert note.exists(), f"Add {note.relative_to(ROOT)} for VERSION {version}"
+
+    match = RELEASE_NOTE_HEADING.search(note.read_text(encoding="utf-8"))
+    assert match, f"{note.name} has no '# Release Notes - v{version}' heading"
+    assert match.group("version") == version
