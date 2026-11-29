@@ -35,8 +35,9 @@ COOLDOWN_SECONDS = 60
 # client address -> (consecutive failures, monotonic time of the last one)
 _FAILURES: dict[str, tuple[int, float]] = {}
 
-# Monitoring must reach /api/health without credentials (SCRUM-104 decision).
-OPEN_PATHS = frozenset({"/api/health"})
+# Monitoring must reach /api/health and /api/ready without credentials (SCRUM-104 decision;
+# SCRUM-350). Readiness names the version and whether each dependency is up, never a credential.
+OPEN_PATHS = frozenset({"/api/health", "/api/ready"})
 
 REALM = "wind-map"
 

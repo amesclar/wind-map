@@ -172,6 +172,8 @@ export const App: React.FC = () => {
   // Open-Meteo quota warning: shown once per reset window, however many grid requests fail.
   const [quotaWarning, setQuotaWarning] = useState<{ resetAt: string | null } | null>(null);
   const warnedQuotaRef = useRef<string | null>(null);
+  // This app's own per-client limit, shown in the same dialog with its own wording (SCRUM-351).
+  const [rateWarning, setRateWarning] = useState<{ retryAfterSeconds: number | null } | null>(null);
 
   const selectedLocation = selection?.kind === 'saved' ? selection.location : null;
   const selectedGridPoint = useMemo<SelectedGridPoint | null>(
@@ -296,6 +298,12 @@ export const App: React.FC = () => {
     setQuotaWarning({ resetAt });
   }, []);
 
+  /** The app throttled this browser: one dialog, so it replaces an open quota warning. */
+  const handleGridRateLimited = useCallback((retryAfterSeconds: number | null) => {
+    setQuotaWarning(null);
+    setRateWarning({ retryAfterSeconds });
+  }, []);
+
   return (
     <div className="flex flex-col h-screen w-screen bg-dark-900 text-gray-100 overflow-hidden font-sans">
       <Navbar
@@ -351,6 +359,7 @@ export const App: React.FC = () => {
             containerRef={mapContainerRef}
             onGridLoaded={mapExport.handleGridLoaded}
             onGridQuotaExhausted={handleGridQuotaExhausted}
+            onGridRateLimited={handleGridRateLimited}
             onGridLoadingChange={mapExport.handleGridLoadingChange}
             refreshSeq={refreshSeq}
             onOpenMapSettings={() => setIsMapSettingsOpen(true)}
@@ -397,10 +406,14 @@ export const App: React.FC = () => {
         mapZoom={mapZoom}
       />
       <QuotaWarningDialog
-        isOpen={quotaWarning !== null}
+        isOpen={quotaWarning !== null || rateWarning !== null}
         resetAt={quotaWarning?.resetAt ?? null}
         timezone={timezone}
-        onClose={() => setQuotaWarning(null)}
+        rateLimited={rateWarning}
+        onClose={() => {
+          setQuotaWarning(null);
+          setRateWarning(null);
+        }}
       />
 
       <PreferencesModal

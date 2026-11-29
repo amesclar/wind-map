@@ -7,6 +7,11 @@ interface QuotaWarningDialogProps {
   /** ISO instant Open-Meteo says its limit resets, when it sent one (SCRUM-170). */
   resetAt: string | null;
   timezone: string;
+  /**
+   * Set when this app's own per-client limit answered 429 rather than Open-Meteo running out:
+   * the same dialog, with text that names the wait instead of an upstream reset (SCRUM-351).
+   */
+  rateLimited?: { retryAfterSeconds: number | null } | null;
 }
 
 /** "4:00 PM PST" in the user's timezone, or null for a missing/invalid instant. */
@@ -28,10 +33,22 @@ export function formatQuotaReset(resetAt: string, timezone: string): string | nu
 /**
  * Explains that Open-Meteo's request limit stopped the wind grid (SCRUM-170). It names the
  * reset time, so the missing gradient and barbs are not mistaken for a broken overlay.
+ *
+ * The same dialog covers this app's own per-client limit (SCRUM-351): the barbs stop for a
+ * different reason, and telling them apart is what keeps a dismissed warning trustworthy.
  */
-export const QuotaWarningDialog: React.FC<QuotaWarningDialogProps> = ({ isOpen, onClose, resetAt, timezone }) => {
+export const QuotaWarningDialog: React.FC<QuotaWarningDialogProps> = ({
+  isOpen,
+  onClose,
+  resetAt,
+  timezone,
+  rateLimited = null,
+}) => {
   if (!isOpen) return null;
   const resetLabel = resetAt ? formatQuotaReset(resetAt, timezone) : null;
+  const limited = rateLimited !== null;
+  const wait = rateLimited?.retryAfterSeconds ?? null;
+  const waitLabel = wait === null ? null : `${wait} second${wait === 1 ? '' : 's'}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
@@ -46,20 +63,25 @@ export const QuotaWarningDialog: React.FC<QuotaWarningDialogProps> = ({ isOpen, 
           <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
           <div>
             <h2 id="quota-warning-title" className="text-base font-semibold text-gray-100">
-              Wind data temporarily unavailable
+              {limited ? 'Too many requests' : 'Wind data temporarily unavailable'}
             </h2>
             <p className="mt-1 text-sm text-gray-400">
-              Open-Meteo&apos;s request limit has been reached, so the wind barbs and colour gradient
-              can&apos;t load right now.
+              {limited
+                ? 'This app limits how fast it fetches new weather data, and the wind barbs and colour gradient have reached that limit.'
+                : "Open-Meteo's request limit has been reached, so the wind barbs and colour gradient can't load right now."}
             </p>
           </div>
         </div>
 
         <div className="px-5 py-4 space-y-2 text-sm text-gray-300">
           <p>
-            {resetLabel
-              ? `Wind data should return at ${resetLabel}.`
-              : "Wind data will return when Open-Meteo's limit resets."}
+            {limited
+              ? waitLabel
+                ? `New data should load again in ${waitLabel}.`
+                : 'New data will load again in a moment.'
+              : resetLabel
+                ? `Wind data should return at ${resetLabel}.`
+                : "Wind data will return when Open-Meteo's limit resets."}
           </p>
           <p className="text-gray-500">Your saved locations, units and preferences are unaffected.</p>
         </div>

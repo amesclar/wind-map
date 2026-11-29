@@ -6,6 +6,30 @@ const renderDialog = (resetAt: string | null, isOpen = true, onClose = vi.fn()) 
   render(<QuotaWarningDialog isOpen={isOpen} onClose={onClose} resetAt={resetAt} timezone="America/Los_Angeles" />);
 
 describe('QuotaWarningDialog (SCRUM-170)', () => {
+  it('names a rate limit from this app rather than an upstream reset (SCRUM-351)', () => {
+    render(
+      <QuotaWarningDialog
+        isOpen
+        onClose={vi.fn()}
+        resetAt={null}
+        timezone="America/Los_Angeles"
+        rateLimited={{ retryAfterSeconds: 12 }}
+      />,
+    );
+
+    expect(screen.getByRole('dialog', { name: 'Too many requests' })).toBeTruthy();
+    expect(screen.getByText(/This app limits how fast it fetches new weather data/)).toBeTruthy();
+    expect(screen.getByText('New data should load again in 12 seconds.')).toBeTruthy();
+  });
+
+  it('says "a moment" when the rate limit sent no wait (SCRUM-351)', () => {
+    render(
+      <QuotaWarningDialog isOpen onClose={vi.fn()} resetAt={null} timezone="America/Los_Angeles" rateLimited={{ retryAfterSeconds: null }} />,
+    );
+
+    expect(screen.getByText('New data will load again in a moment.')).toBeTruthy();
+  });
+
   it('renders nothing when closed', () => {
     const { container } = renderDialog(null, false);
     expect(container.firstChild).toBeNull();

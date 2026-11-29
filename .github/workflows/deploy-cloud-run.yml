@@ -97,15 +97,22 @@ jobs:
             --set-secrets="APP_PASSWORD=APP_PASSWORD:latest,CARTO_API_KEY=CARTO_API_KEY:latest,JIRA_API_TOKEN=JIRA_API_TOKEN:latest,GCP_MAP_KEY=GCP_MAP_KEY:latest" \
             --quiet
 
+      # Readiness, not liveness (SCRUM-350): `/api/ready` touches the database and the land mask,
+      # so a restore or asset failure fails the deploy instead of surfacing as a user-visible bug.
+      # The version in the answer has to match VERSION, which proves the new revision is serving.
       - name: Smoke test the deployment
         run: |
           url="$(gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --format='value(status.url)')"
           echo "Service URL: $url"
+          version="$(cat VERSION)"
           for _ in $(seq 1 12); do
-            if curl -fsS "$url/api/health" | tee /dev/stderr | grep -q '"status":"ok"'; then
+            body="$(curl -sS "$url/api/ready" || true)"
+            if printf '%s' "$body" | grep -q '"status":"ok"' \
+              && printf '%s' "$body" | grep -q "\"version\":\"$version"; then
+              echo "$body"
               exit 0
             fi
             sleep 5
           done
-          echo "The deployed service did not report a healthy /api/health" >&2
+          echo "The deployed service did not report ready on /api/ready: $body" >&2
           exit 1

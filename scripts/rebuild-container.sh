@@ -24,6 +24,11 @@ fi
 
 docker stop wind-map >/dev/null 2>&1
 docker rm wind-map >/dev/null 2>&1
+# The image runs as uid 10001 (SCRUM-354). A `wind_data` volume created by the earlier root-running
+# image is still owned by root, so hand it over; a new volume already inherits the image's owner.
+if ! docker run --rm --user 0 --entrypoint chown -v wind_data:/app/data wind-map -R 10001:10001 /app/data >/dev/null 2>&1; then
+  echo "rebuild-container: could not give wind_data to uid 10001; SQLite may not be writable" >&2
+fi
 # Optional settings are forwarded by name (`-e NAME`), so their values never appear in the
 # command line. The Jira variables enable in-app feedback (SCRUM-179).
 app_env=()

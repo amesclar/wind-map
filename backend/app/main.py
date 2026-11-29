@@ -13,8 +13,9 @@ from backend.app import config
 from backend.app.auth import BasicAuthMiddleware
 from backend.app.config import APP_VERSION, CARTO_API_KEY, CORS_ORIGINS, STATIC_DIR
 from backend.app.database import clean_expired_cache, init_db
+from backend.app.net import client_ip
 from backend.app.routers import currents, feedback, geocode, grid, locations, maps, quota, tides, waves, weather
-from backend.app.services import land_mask, open_meteo, open_meteo_usage
+from backend.app.services import land_mask, open_meteo, open_meteo_usage, rate_limit, readiness
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -124,6 +125,34 @@ SECURITY_HEADERS = {
 
 
 @app.middleware("http")
+async def per_client_rate_limit(request: Request, call_next):
+    """Throttle the endpoints that go upstream, per client address (SCRUM-351).
+
+    The middleware only names the client and turns a spent bucket into a 429; the charge happens
+    in the upstream clients, so a request answered from the cache never costs a token.
+    """
+    if not rate_limit.applies_to(request.url.path):
+        return await call_next(request)
+    token = rate_limit.begin(client_ip(request))
+    try:
+        return await call_next(request)
+    except rate_limit.RateLimited as exc:
+        return JSONResponse(
+            {
+                "detail": {
+                    "code": "rate_limited",
+                    "message": "Too many requests; wait a moment and try again",
+                    "retry_after": exc.retry_after,
+                }
+            },
+            status_code=429,
+            headers={"Retry-After": str(exc.retry_after)},
+        )
+    finally:
+        rate_limit.end(token)
+
+
+@app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     for name, value in SECURITY_HEADERS.items():
@@ -147,6 +176,17 @@ app.include_router(maps.router)
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "version": APP_VERSION}
+
+
+@app.get("/api/ready")
+def readiness_check():
+    """Whether this instance can serve traffic, per dependency (SCRUM-350).
+
+    Liveness stays on `/api/health`; this answers 503 when the database or the land mask is
+    missing, so a broken deploy fails its smoke test and an uptime check can alert on it.
+    """
+    body = readiness.snapshot()
+    return JSONResponse(body, status_code=200 if body["status"] != readiness.UNAVAILABLE else 503)
 
 
 @app.get("/api/config")

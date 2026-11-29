@@ -7,6 +7,12 @@
 # terminates the instance.
 set -eu
 
+# A command given after the image name replaces the app, so `docker run --rm wind-map:ci id -u`
+# reports the runtime user (SCRUM-354) and other one-off checks stay possible.
+if [ "$#" -gt 0 ]; then
+    exec "$@"
+fi
+
 APP_COMMAND="uvicorn backend.app.main:app --host 0.0.0.0 --port 5005"
 DATABASE_FILE="/app/data/wind_map.db"
 

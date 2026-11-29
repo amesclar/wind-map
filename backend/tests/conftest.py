@@ -11,6 +11,9 @@ _TEST_DATA_DIR = tempfile.mkdtemp(prefix="wind-map-tests-")
 atexit.register(shutil.rmtree, _TEST_DATA_DIR, ignore_errors=True)
 os.environ["DATA_DIR"] = _TEST_DATA_DIR
 os.environ["DATABASE_PATH"] = str(Path(_TEST_DATA_DIR) / "wind_map.db")
+# Rate limits are off for the suite, so a test that loops requests is never throttled; their own
+# tests switch them back on with a small bucket (SCRUM-351).
+os.environ.setdefault("RATE_LIMIT_ENABLED", "0")
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402
