@@ -151,6 +151,60 @@ You must automatically create or update unit tests for every functional code cha
 - **When it fails in CI:** download the `playwright-artifacts` artefact and open the trace with `npx playwright show-trace`; the trace has the DOM snapshot, network log and screenshots at each step.
 
 ---
+<!-- from .kiro/steering/release-review.md -->
+
+# Release Review Cadence (SCRUM-358)
+
+What the review behind the audit tickets is, when it runs, and what it must leave behind. It is not a
+release gate: CI gates the release, the review produces tickets.
+
+## When it runs
+
+- **Every release, automated.** Nothing to do: the Backend, Frontend, Docker and CodeQL jobs already
+  run `test_docs`, `test_version`, `test_ai_rules_sync`, `pytest --cov` with `ruff`, `eslint`, `tsc`
+  and `vitest --coverage`, `pip-audit`, `npm audit --omit=dev` and the Trivy image scan, and the
+  Cloud Run smoke test proves the deploy answers. The review adds no blocking step to this list.
+- **Every minor release (`x.Y.0`), and any patch that touches dependencies, authentication or the
+  CSP.** The deep review below, a handful of times a year.
+- **Never by version parity.** `0.14.2` is the twentieth set of notes, there is no stable/edge
+  channel, and an even-numbered patch is not structurally different from an odd one. Gating on
+  parity would skip exactly the releases that change dependencies.
+- **Between releases:** Dependabot's weekly PRs plus a periodic `pip-audit` / `npm audit` pass cover
+  drift; the deep review is about structure, not advisories.
+
+## The checklist
+
+1. **Documentation.** `pytest backend/tests/test_docs.py` green; `README.md` under 15 KB and its
+   architecture map naming only files that exist; `docs/` pages still true (features, API routes and
+   limits, deployment, development, operations); `docs/product-requirements.md` sections matching the
+   allowed titles; no document pointing at a file, route or setting that has gone.
+2. **Dependencies.** `pip-audit -r requirements.txt` and `npm audit --omit=dev` clean, or every
+   finding has a ticket; `pytest backend/tests/test_requirements_sync.py` green; the Dependabot queue
+   read (`gh pr list --label dependencies`) and anything stale merged or closed with a reason.
+3. **Maintainability, five axes.** *Size* — every source file under ~400 lines (list the largest);
+   *duplication* — a helper used twice is shared, not copied (retries, pop-up builders, cache keys);
+   *coupling* — a module's imports stay inside its layer, and a service does not reach into the web
+   layer; *coverage and tests* — the coverage gates are at or above the measured baseline, and the
+   suite has no test that only asserts a mock; *churn* — the files changed most often since the last
+   minor are the ones worth splitting next.
+4. **Security and configuration.** Security headers on every response (including HSTS and
+   Permissions-Policy), the CSP exception still justified in a comment, rate limits on the proxied
+   endpoints, no secret in the repository or in a client bundle, and `GET /api/config` on the deployed
+   service still reporting the CARTO key and the feedback flags.
+
+## Recording the outcome
+
+One line in the release notes, and nothing more:
+
+```
+Review: YYYY-MM-DD — clean
+Review: YYYY-MM-DD — follow-ups SCRUM-nnn, SCRUM-nnn
+```
+
+The tickets named there are opened before the release is tagged, so a follow-up cannot be lost with
+the notes. A clean review says so; it does not leave the line out.
+
+---
 <!-- from .kiro/steering/release-versioning.md -->
 
 # Release Versioning (SCRUM-91, SCRUM-130, SCRUM-132)
@@ -164,7 +218,7 @@ The app version must always match the release version.
   (cd frontend && npm version X.Y.Z --no-git-tag-version --allow-same-version)
   ```
 - **Displayed version includes the build hash (SCRUM-159):** the navbar badge and `GET /api/health` show `X.Y.Z-<short-hash>` while `VERSION`, `package.json` and tags stay `X.Y.Z` / `vX.Y.Z`. User-testing builds also bump `PATCH` (no notes, no tag: not a release). Mechanics: `rebuild-container` skill.
-- **Release notes:** every release needs notes covering features, fixes, performance and rules, saved as `release-notes/x-x-x.md` (dots as hyphens) and committed with the version bump.
+- **Release notes:** every release needs notes covering features, fixes, performance and rules, saved as `release-notes/x-x-x.md` (dots as hyphens) and committed with the version bump. When the release falls due for the deep review — every minor, and any patch that touches dependencies, authentication or the CSP — its notes also carry the one \`Review: YYYY-MM-DD — clean | follow-ups SCRUM-nnn\` line. The cadence, the checklist and the line's format live in `release-review.md` (SCRUM-358).
 - **Rebuild container on version bump and release (SCRUM-132):** after a version bump or a release merged to `master`, run `scripts/rebuild-container.sh` so user verification happens on http://localhost:5005.
 - **Never hardcode the version** in UI or API code. The backend reads `VERSION` (`backend/app/config.py` → `APP_VERSION`); the frontend gets it at build time as `__APP_VERSION__` (`frontend/appVersion.ts`, `src/version.ts`).
 - **When creating a release `vX.Y.Z`:** bump both files, write `release-notes/x-x-x.md`, merge `develop` into `master`, then publish the tag from `master` with the notes (see the `release` skill).

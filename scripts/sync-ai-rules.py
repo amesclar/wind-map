@@ -28,7 +28,7 @@ SKILLS_DIR = ROOT / ".agents" / "skills"
 KIRO_HOOKS = ROOT / ".kiro" / "hooks" / "rebuild-wind-map.json"
 
 # Fixed order, so the output does not depend on file system ordering.
-SOURCES = ["commit-rules.md", "documentation.md", "quality-gates.md", "release-versioning.md"]
+SOURCES = ["commit-rules.md", "documentation.md", "quality-gates.md", "release-review.md", "release-versioning.md"]
 
 TARGETS = [
     ROOT / "GEMINI.md",
