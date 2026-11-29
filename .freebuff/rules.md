@@ -130,6 +130,7 @@ You must automatically create or update unit tests for every functional code cha
   Run `pip-audit -r requirements.txt` and `npm audit --omit=dev` when you change dependencies.
 - **Branch protection:** `develop` and `master` require the CI checks (Backend, Frontend, Docker image, and the two CodeQL analyses) to pass. Merge a PR only after `gh pr checks <n>` shows every check passing. Do not push directly to `develop` or `master`, and do not use an admin bypass, without asking the user first.
 - **Fix findings, don't hide them:** Do not make a check pass by disabling it, lowering a coverage threshold, or adding a blanket suppression. A suppression needs a one-line reason in the code or config.
+- **Coverage thresholds ratchet up (SCRUM-349):** both gates sit at the measured baseline rounded down, so they fail on a drop instead of tolerating one. As of 2026-11-29 that is `fail_under = 97` against 97.30% backend and statements 94 / branches 87 / functions 93 / lines 96 against 94.31 / 87.37 / 93.25 / 96.04 frontend. Raise a threshold with the release in which the baseline rises above it; lower one only with a linked ticket that states why, and record the new numbers in that release's notes.
 - **Docker image:** The Trivy scan fails on fixable HIGH or CRITICAL vulnerabilities. Fix them in the Dockerfile or the pinned dependencies.
 
 ## 5. Pinned Python Dependencies (SCRUM-103)
