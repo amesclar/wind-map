@@ -108,7 +108,7 @@ wind-map/
     │   │                        # tideBlock.ts, popupPlacement.ts, refreshHint.ts, preloadReload.ts,
     │   │                        # screenshotPaste.ts, feedbackAttachments.ts, clientInfo.ts, html.ts,
     │   │                        # geolocation.ts (startup position with its timeout)
-    │   ├── test/                # Shared Leaflet mock, fixtures, test setup
+    │   ├── test/                # Shared Leaflet mock, fixtures, test setup, msw/ (the API handlers)
     │   ├── assets/              # icon artwork
     │   ├── constants.ts         # Defaults, timezone list, storage keys
     │   ├── types.ts             # TypeScript interfaces
