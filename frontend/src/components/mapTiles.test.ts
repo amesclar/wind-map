@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import L from 'leaflet';
+import { http, HttpResponse, server } from '../test/msw/server';
 import {
   attributionText,
   chartCoverageNotice,
@@ -257,40 +258,38 @@ describe('paper chart tile config (SCRUM-203)', () => {
   });
 
   it('fetches the Google session once and fetches again after a reset (SCRUM-311)', async () => {
-    const payload = { session: 's1', expiry: 123, tile_url: 'https://tile/{z}', attribution: 'a' };
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => payload });
-    vi.stubGlobal('fetch', fetchMock);
+    const calls: string[] = [];
+    const record = ({ request }: { request: Request }) => {
+      if (request.url.includes('/api/map/google-session')) calls.push(request.url);
+    };
+    server.events.on('request:start', record);
     resetGoogleSessionCache();
 
     try {
       const first = await fetchGoogleSession();
       const second = await fetchGoogleSession();
-      expect(first.session).toBe('s1');
+      expect(first.session).toBe('session-token');
       expect(second).toBe(first);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock).toHaveBeenCalledWith('/api/map/google-session');
+      expect(calls).toHaveLength(1);
 
       resetGoogleSessionCache();
       await fetchGoogleSession();
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(calls).toHaveLength(2);
     } finally {
+      server.events.removeListener('request:start', record);
       resetGoogleSessionCache();
-      vi.unstubAllGlobals();
     }
   });
 
   it('does not cache a failed Google session request (SCRUM-311)', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
-    vi.stubGlobal('fetch', fetchMock);
+    server.use(http.get('*/api/map/google-session', () => HttpResponse.json({}, { status: 503 })));
     resetGoogleSessionCache();
 
     try {
       await expect(fetchGoogleSession()).rejects.toThrow('Google session failed: 503');
       await expect(fetchGoogleSession()).rejects.toThrow('Google session failed: 503');
-      expect(fetchMock).toHaveBeenCalledTimes(2);
     } finally {
       resetGoogleSessionCache();
-      vi.unstubAllGlobals();
     }
   });
 

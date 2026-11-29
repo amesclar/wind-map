@@ -143,6 +143,16 @@ docker build --target test -t wind-map:test . && docker run --rm wind-map:test p
 
 Backend tests use a temporary database per test and block real Open-Meteo calls (`backend/tests/conftest.py`); use the `open_meteo` fixture to stub responses. Frontend tests share a Leaflet mock and data builders in `frontend/src/test/`.
 
+### Frontend API mocks (SCRUM-365)
+
+The API is mocked at the request layer with MSW, so tests exercise the real `src/api/client.ts` instead of stubbing `fetch` or the client module with hand-built responses.
+
+- `frontend/src/test/msw/handlers.ts` holds the default handlers, one per backend router: grid, currents, waves, tides, geocode, weather (point, all, single, models, availability), config, health, quota, locations, feedback and the Google map session. Payloads use the shapes checked in `frontend/src/types.ts`, built with the `src/test/fixtures.ts` builders where one exists.
+- `frontend/src/test/msw/server.ts` creates the shared server; `src/test/setup.ts` starts it for every file and resets the handlers after each test, so an unhandled route fails the test rather than reaching the network.
+- A test overrides only the route it is about: `server.use(http.get('*/api/weather/grid', () => HttpResponse.json({ detail: 'Bad Gateway' }, { status: 502 })))`. `HttpResponse.error()` stands in for a network failure, and `delay()` holds a response open for an abort test.
+- What the client sent is read from the server's event stream (`server.events.on('request:start', …)`), which replaces assertions on a `fetch` spy.
+- `frontend/src/test/leafletMock.ts` stays: MSW replaces request mocking, not the map surface.
+
 ## Quality and Security Checks
 
 GitHub Actions runs these on every pull request to `develop` or `master` and on pushes to those branches (`.github/workflows/`):
