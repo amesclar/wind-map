@@ -82,17 +82,20 @@ wind-map/
     │   │                        # saved-location icon and pop-up),
     │   │                        # MapSettingsModal and its sections (MapSettingsBaseMap, MapSettingsCartoKey,
     │   │                        # MapSettingsLayers, mapSettingsSchema, mapSettingsControls,
-    │   │                        # mapSettingsTheme), PreferencesModal,
+    │   │                        # mapSettingsTheme), AppDialogs (the five dialogs App opens), PreferencesModal,
+    │   │                        # FeedbackModal with FeedbackAttachments (the drop zone),
     │   │                        # QuotaWarningDialog,
-    │   │                        # FeedbackModal, mapTiles.ts (base, chart, seamark & NONNA configs) and
-    │   │                        # seamapLayer.ts (the lazily imported MapLibre style)
+    │   │                        # mapTiles.ts (the base-map table), mapChartSources.ts (NOAA, CHS and Seamap),
+    │   │                        # mapOverlays.ts (seamarks and NONNA depth), mapGoogle.ts (the satellite
+    │   │                        # session) and seamapLayer.ts (the lazily imported MapLibre style)
     │   ├── hooks/               # useMapInstance.ts (the Leaflet map, its zoom and the export registration),
     │   │                        # useSavedLocationMarkers.ts (markers, fly-to, pop-up tide),
     │   │                        # useSettings.ts (map settings, unit preferences, timezone), useLocations.ts,
     │   │                        # useForecast.ts (useAllWeather), useWindGrid.ts, useCurrentGrid.ts (240 h
     │   │                        # guard, abort, silent failure), useWaveGrid.ts, useMapExport.ts (capture &
     │   │                        # ranges), useBaseLayers.ts (bases, chart, seamarks & depth), useDataRefresh.ts,
-    │   │                        # useModelAvailability.ts, useLocalStorageState.ts, useLatest.ts
+    │   │                        # useModelAvailability.ts, useFeedbackAttachments.ts (the feedback drop zone),
+    │   │                        # useLocalStorageState.ts, useLatest.ts
     │   ├── api/                 # Typed API client (one request() helper, ApiError, quota parsing)
     │   ├── utils/               # units.ts (display formatting), forecastWindow.ts (selector maths),
     │   │                        # mapExport.ts (image header/legend/name), captureMap.ts (composition),
@@ -103,7 +106,8 @@ wind-map/
     │   │                        # windColorScale.ts (shared gradient stops), windBarb.ts (feather maths),
     │   │                        # currentTiers.ts & waveTiers.ts (tier tables behind glyphs and legends),
     │   │                        # tideBlock.ts, popupPlacement.ts, refreshHint.ts, preloadReload.ts,
-    │   │                        # screenshotPaste.ts, feedbackAttachments.ts, clientInfo.ts, html.ts
+    │   │                        # screenshotPaste.ts, feedbackAttachments.ts, clientInfo.ts, html.ts,
+    │   │                        # geolocation.ts (startup position with its timeout)
     │   ├── test/                # Shared Leaflet mock, fixtures, test setup
     │   ├── assets/              # icon artwork
     │   ├── constants.ts         # Defaults, timezone list, storage keys

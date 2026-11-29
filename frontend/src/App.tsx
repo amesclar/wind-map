@@ -20,19 +20,10 @@ import { MapView } from './components/MapView';
 import { ForecastTimeSelector } from './components/ForecastTimeSelector';
 import { formatStepLabel } from './utils/forecastWindow';
 import { buildRefreshHint } from './utils/refreshHint';
-import {
-  GOOGLE_MAP_EXPORT_DISABLED_REASON,
-  GOOGLE_MAP_EXPORT_DISABLED_TOOLTIP,
-  osmRangeExportBlockedReason,
-  tileLayerName,
-} from './components/mapTiles';
-import { MapExportDialog } from './components/MapExportDialog';
-import { MapSettingsModal } from './components/MapSettingsModal';
-import { PreferencesModal } from './components/PreferencesModal';
-import { FeedbackModal } from './components/FeedbackModal';
-import { QuotaWarningDialog } from './components/QuotaWarningDialog';
+import { getCurrentPosition } from './utils/geolocation';
+import { GOOGLE_MAP_EXPORT_DISABLED_TOOLTIP, tileLayerName } from './components/mapTiles';
+import { AppDialogs } from './components/AppDialogs';
 
-const GEOLOCATION_TIMEOUT_MS = 4000;
 /**
  * Session-only id for the place the search box found (SCRUM-344). Saved rows are positive, so it
  * cannot collide with one, and it never reaches the database.
@@ -42,16 +33,6 @@ const LOOKED_UP_LOCATION_ID = -1;
 type FocusPoint = { latitude: number; longitude: number };
 /** Longest a refresh click keeps the button busy waiting for its responses (SCRUM-113). */
 const REFRESH_TIMEOUT_MS = 20_000;
-
-/** Resolve with the user's position, or null if unavailable/denied/timed out. */
-function getCurrentPosition(): Promise<GeolocationPosition | null> {
-  if (!navigator.geolocation) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), {
-      timeout: GEOLOCATION_TIMEOUT_MS,
-    });
-  });
-}
 
 export const App: React.FC = () => {
   const [models, setModels] = useState<WeatherModelInfo[]>([]);
@@ -376,77 +357,27 @@ export const App: React.FC = () => {
       </main>
 
 
-      <MapSettingsModal
-        isOpen={isMapSettingsOpen}
-        onClose={() => setIsMapSettingsOpen(false)}
-        tileLayer={mapSettings.tileLayer}
-        onChangeTileLayer={mapSettings.setTileLayer}
-        cartoApiKey={mapSettings.cartoApiKey}
-        onSaveCartoApiKey={mapSettings.saveCartoApiKey}
+      <AppDialogs
+        mapSettings={mapSettings}
+        units={units}
+        mapExport={mapExport}
         googleSatelliteEnabled={googleSatelliteEnabled}
-        windOverlayVisible={mapSettings.windOverlayVisible}
-        onToggleWindOverlay={mapSettings.setWindOverlayVisible}
-        windColorOverlayVisible={mapSettings.windColorOverlayVisible}
-        onToggleWindColorOverlay={mapSettings.setWindColorOverlayVisible}
-        windColorHighContrast={mapSettings.windColorHighContrast}
-        onToggleWindColorHighContrast={mapSettings.setWindColorHighContrast}
-        waterCurrentsVisible={mapSettings.waterCurrentsVisible}
-        onToggleWaterCurrents={mapSettings.setWaterCurrentsVisible}
-        wavesVisible={mapSettings.wavesVisible}
-        onToggleWaves={mapSettings.setWavesVisible}
-        seamarksVisible={mapSettings.seamarksVisible}
-        onToggleSeamarks={mapSettings.setSeamarksVisible}
-        bcDepthVisible={mapSettings.bcDepthVisible}
-        onToggleBcDepth={mapSettings.setBcDepthVisible}
-      />
-
-      <FeedbackModal
-        isOpen={isFeedbackOpen}
-        onClose={() => setIsFeedbackOpen(false)}
         mapZoom={mapZoom}
-      />
-      <QuotaWarningDialog
-        isOpen={quotaWarning !== null || rateWarning !== null}
-        resetAt={quotaWarning?.resetAt ?? null}
         timezone={timezone}
-        rateLimited={rateWarning}
-        onClose={() => {
+        onSelectTimezone={setTimezone}
+        isMapSettingsOpen={isMapSettingsOpen}
+        onCloseMapSettings={() => setIsMapSettingsOpen(false)}
+        isPreferencesOpen={isPreferencesOpen}
+        onClosePreferences={() => setIsPreferencesOpen(false)}
+        isFeedbackOpen={isFeedbackOpen}
+        onCloseFeedback={() => setIsFeedbackOpen(false)}
+        quotaWarning={quotaWarning}
+        rateWarning={rateWarning}
+        onCloseWarnings={() => {
           setQuotaWarning(null);
           setRateWarning(null);
         }}
-      />
-
-      <PreferencesModal
-        isOpen={isPreferencesOpen}
-        onClose={() => setIsPreferencesOpen(false)}
-        timezone={timezone}
-        onSelectTimezone={setTimezone}
-        unitSystem={units.unitSystem}
-        onSelectUnitSystem={units.setUnitSystem}
-        speedUnit={units.speedUnit}
-        onSelectSpeedUnit={units.setSpeedUnit}
-        dirDisplay={units.dirDisplay}
-        onSelectDirDisplay={units.setDirDisplay}
-      />
-
-      <MapExportDialog
-        isOpen={mapExport.isDialogOpen}
-        onClose={mapExport.closeDialog}
-        onExport={mapExport.handleExport}
-        fileBaseName={mapExport.fileBaseName}
-        busy={mapExport.savingMap}
-        timezone={timezone}
-        rangeHours={mapExport.rangeHours}
-        viewportTiles={mapExport.viewportTiles}
-        progress={mapExport.rangeProgress}
-        error={mapExport.exportError}
-        onCancelRange={mapExport.handleCancelRange}
-        onSaveCaptured={mapExport.handleSaveCaptured}
-        disabled={mapSettings.tileLayer === 'google_satellite'}
-        disabledReason={GOOGLE_MAP_EXPORT_DISABLED_REASON}
-        rangeDisabledReason={osmRangeExportBlockedReason(mapSettings.tileLayer)}
-      />
-    </div>
+      />    </div>
   );
 };
 
