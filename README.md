@@ -43,7 +43,9 @@ wind-map/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI application, /api/health, /api/ready, /api/config & static server
-│   │   ├── config.py            # Settings & named constants (models, horizons, forecast shape, limits, timeouts)
+│   │   ├── config.py            # Settings and timeouts; re-exports the catalogue and the limits below
+│   │   ├── model_catalogue.py   # The selectable models, their horizons and publication clocks
+│   │   ├── limits.py            # Grid size, request chunking and the marine horizons
 │   │   ├── auth.py              # Optional Basic Auth and its failed-attempt cooldown
 │   │   ├── database.py          # All table definitions, versioned migrations (PRAGMA user_version) & seed
 │   │   ├── locations_repo.py    # Data access for saved locations
@@ -57,7 +59,8 @@ wind-map/
 │   │   └── services/            # open_meteo.py (shared HTTP client, retries, quota reset),
 │   │                            # weather_service.py (cache → fetch → parse → store), forecast_parser.py
 │   │                            # (pure parsing), forecast_cache.py (saved-location, point & grid-day
-│   │                            # caches), grid_weather_service.py & grid_box.py (bbox maths),
+│   │                            # caches), grid_weather_service.py, grid_weather_cache.py (its SQLite
+│   │                            # read/write) & grid_box.py (bbox maths),
 │   │                            # currents_service.py, waves_service.py & marine_grid.py (marine grid &
 │   │                            # point series), land_mask.py (GLOBE 1 km mask), tide_service.py,
 │   │                            # geocode_service.py, nws.py & nws_parser.py (NOAA NDFD), model_info.py &
