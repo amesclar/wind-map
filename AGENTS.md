@@ -161,6 +161,11 @@ The app version must always match the release version.
 - If asked to create a release without a version bump, ask whether to bump `VERSION` first instead of tagging a mismatched version.
 - Tests (`version.test.ts`, `test_version.py`) fail if `VERSION`, `package.json`, the badge or `/api/health` disagree, or if the version is not `X.Y.Z[-<hash>]`.
 
+## Dependency Updates Ride the Next Release (SCRUM-356)
+- **Where they land:** Dependabot opens weekly PRs against `develop` for pip, npm, Docker and GitHub Actions, with the `SCRUM-108` commit prefix. Routine minor and patch bumps are grouped per ecosystem, so the queue is one or two PRs instead of a dozen; a major version stays its own PR. They merge into `develop` like any other change and ship with the next release, because `develop` deploys nothing (SCRUM-223).
+- **Security fixes may go straight to production:** cherry-pick the bump onto a `fix/SCRUM-nnn-<description>` branch from `master`, open the PR against `master`, and cut a patch release with a version bump, so the image tag and `/api/health` stay traceable.
+- **The pins cannot drift:** `requirements.in` and `requirements-dev.in` are the sources, and `backend/tests/test_requirements_sync.py` fails the Backend job when a compiled `.txt` disagrees with them. A Dependabot edit to the compiled file alone is therefore rejected; edit the `.in` file and regenerate with `pip-compile` as the README describes.
+
 ## Google Cloud Deploys Are Deliberate (SCRUM-223)
 - **What counts:** anything that reaches the running Google Cloud service or its image registry — the `deploy-cloud-run.yml` workflow, `gcloud builds submit`, `gcloud run deploy` and a manual push to Artifact Registry.
 - **Only from `master`, and only for a release:** a `develop` merge rebuilds the local container (`scripts/rebuild-container.sh`) and stops there. Production changes when `develop` is merged into `master` for a version bump.
