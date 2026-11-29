@@ -108,6 +108,12 @@ RUN mkdir -p /app/data /app/static \
     && apk add --no-cache ca-certificates \
     && pip uninstall -y pip setuptools wheel
 
+# Non-root runtime user (SCRUM-354): the deployed service is publicly reachable, so the app,
+# SQLite and Litestream run as a fixed, unprivileged account. The uid/gid is fixed so an existing
+# data volume can be handed to it by scripts/rebuild-container.sh.
+RUN addgroup -g 10001 -S windmap \
+    && adduser -u 10001 -S -G windmap -H -h /app -s /sbin/nologin windmap
+
 # Litestream (SCRUM-134): the static binary that replicates SQLite to a GCS bucket, built in the
 # stage above for the target architecture.
 COPY --from=litestream-builder /out/litestream /usr/local/bin/litestream
@@ -133,6 +139,11 @@ VOLUME ["/app/data"]
 COPY litestream.yml /etc/litestream.yml
 COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Everything the app writes lives in /app/data (SQLite and the Litestream replica); the rest of
+# /app is read-only. Hand the tree to the runtime user, then drop root for good (SCRUM-354).
+RUN chown -R 10001:10001 /app
+USER 10001:10001
 
 # Starts Uvicorn, through Litestream when LITESTREAM_BUCKET is set; see the script for the two paths.
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

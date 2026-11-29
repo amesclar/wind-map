@@ -81,6 +81,8 @@ def test_success_replaces_the_container_with_the_data_volume(fake_env):
         "build -q --build-arg GIT_SHA=db9f569 -t wind-map .",
         "stop wind-map",
         "rm wind-map",
+        # SCRUM-354: the data volume is handed to the non-root runtime user before the app starts.
+        "run --rm --user 0 --entrypoint chown -v wind_data:/app/data wind-map -R 10001:10001 /app/data",
         "run -d --name wind-map -p 5005:5005 -e CARTO_API_KEY -v wind_data:/app/data wind-map",
     ]
     assert "running on http://localhost:5005" in result.stderr
@@ -90,6 +92,7 @@ def test_jira_settings_are_forwarded_by_name_without_their_values(fake_env):
     secrets = {"JIRA_BASE_URL": "https://x.atlassian.net", "JIRA_EMAIL": "bot@x.com", "JIRA_API_TOKEN": "tok-123"}
     result, calls = _run(fake_env, GIT_SHA="db9f569", **secrets)
     assert result.returncode == 0
+    assert calls[-2] == "run --rm --user 0 --entrypoint chown -v wind_data:/app/data wind-map -R 10001:10001 /app/data"
     assert calls[-1] == (
         "run -d --name wind-map -p 5005:5005 -e JIRA_BASE_URL -e JIRA_EMAIL -e JIRA_API_TOKEN"
         " -v wind_data:/app/data wind-map"
