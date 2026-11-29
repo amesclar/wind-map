@@ -15,9 +15,14 @@ from typing import Any
 import httpx
 
 from backend.app import config
-from backend.app.services import rate_limit
+from backend.app.services import rate_limit, upstream
 
 logger = logging.getLogger(__name__)
+
+# Session creation is rare (a token lasts 13 days) and billed per session, so one retry on an
+# overloaded upstream is enough; the shared policy times it out and logs a failure (SCRUM-359).
+GOOGLE_MAPS_TIMEOUT_SECONDS = 10.0
+GOOGLE_MAPS_POLICY = upstream.RetryPolicy(attempts=2, timeout=GOOGLE_MAPS_TIMEOUT_SECONDS)
 
 GOOGLE_MAPS_ATTRIBUTION = '&copy; <a href="https://www.google.com/maps">Google</a>'
 GOOGLE_MAPS_ATTRIBUTION_TEXT = "© Google"
@@ -78,13 +83,16 @@ async def request_google_maps_session(api_key: str | None = None) -> GoogleMapsS
         "region": "US",
     }
 
-    # Sessions are cached for days, so this charge is rare; it still belongs to the client that
-    # asked for the tile layer (SCRUM-351).
-    rate_limit.spend()
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.post(url, json=payload)
-        response.raise_for_status()
-        data = response.json()
+    async with httpx.AsyncClient(timeout=GOOGLE_MAPS_TIMEOUT_SECONDS) as client:
+        data = await upstream.fetch_json(
+            lambda: client.post(url, json=payload),
+            policy=GOOGLE_MAPS_POLICY,
+            service="Google Map Tiles",
+            label="POST",
+            # Sessions are cached for days, so this charge is rare; it still belongs to the client
+            # that asked for the tile layer (SCRUM-351).
+            spend=rate_limit.spend,
+        )
 
     session_token = data.get("session")
     if not session_token:

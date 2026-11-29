@@ -17,12 +17,13 @@ from backend.app.config import (
     OPEN_METEO_TIMEOUT_SECONDS,
     PROVIDER_ONLY_MODELS,
 )
-from backend.app.services import open_meteo_usage, rate_limit
+from backend.app.services import open_meteo_usage, rate_limit, upstream
 
 # Open-Meteo throttles with 429 and occasionally returns a transient gateway error. Retrying those
 # briefly (SCRUM-166) keeps a range export from turning a momentary limit into a failed hour.
-RETRYABLE_STATUS = frozenset({429, 502, 503, 504})
-MAX_RETRY_WAIT_SECONDS = 5.0
+# The shared policy (SCRUM-359); re-exported because callers and tests read it from here.
+RETRYABLE_STATUS = upstream.RETRYABLE_STATUS
+MAX_RETRY_WAIT_SECONDS = upstream.MAX_RETRY_WAIT_SECONDS
 
 # One pooled client per event loop (SCRUM-174). Creating a client per request threw away the
 # connection pool, so every grid pan paid a new TCP + TLS handshake; with the process-wide
@@ -120,14 +121,12 @@ def quota_reset_at(response: httpx.Response, now: datetime | None = None) -> dat
 
 
 def retry_delay(response: httpx.Response, attempt: int) -> float:
-    """Seconds to wait before retry `attempt`: Retry-After when sent, else 0.5 s, 1 s, 2 s, …"""
-    header = response.headers.get("retry-after")
-    if header:
-        try:
-            return min(MAX_RETRY_WAIT_SECONDS, max(0.0, float(header)))
-        except ValueError:
-            pass
-    return min(MAX_RETRY_WAIT_SECONDS, 0.5 * (2**attempt))
+    """Seconds to wait before retry `attempt`: Retry-After when sent, else 0.5 s, 1 s, 2 s, … jittered.
+
+    The calculation itself lives in the shared policy (SCRUM-359); this name stays because the
+    Open-Meteo client and its tests refer to it, and because it is the seam a test patches.
+    """
+    return upstream.retry_delay(response, attempt)
 
 
 def forecast_params(model: str) -> dict[str, Any]:
@@ -156,37 +155,35 @@ async def get_json(
     Every attempt's quota headers are recorded for the usage log (SCRUM-327); `label` names the
     caller, so the log can tell a grid view from a point forecast when both use the same URL.
 
-    One retry policy only (SCRUM-174): the loop below honours `Retry-After`, so the client
-    keeps its default transport retries off rather than stacking a second, invisible policy
+    One retry policy only (SCRUM-174): the shared loop in `upstream` honours `Retry-After`, so the
+    client keeps its default transport retries off rather than stacking a second, invisible policy
     that could multiply upstream attempts. Connection-level failures keep the same budget
-    (SCRUM-176) and are retried immediately, which is what the transport used to do.
+    (SCRUM-176) and are retried immediately, which is what the transport used to do. What stays
+    Open-Meteo's own is the meaning of two statuses (SCRUM-359): the coverage 400 and a spent
+    quota.
     """
     client = _client()
-    for attempt in range(retries + 1):
-        # One token per upstream attempt, charged to the client that caused it (SCRUM-351).
-        rate_limit.spend()
-        try:
-            resp = await client.get(url, params=params, timeout=timeout)
-        except httpx.TransportError:
-            if attempt == retries:
-                raise
-            continue
-        # One row per attempt, retries included; recording never raises (SCRUM-327).
-        open_meteo_usage.record(url, resp, label)
-        if resp.status_code in RETRYABLE_STATUS and attempt < retries:
-            await asyncio.sleep(retry_delay(resp, attempt))
-            continue
-        if is_coverage_rejection(resp):
-            raise CoverageError(request=resp.request)
-        if resp.status_code == 429:
-            raise QuotaExceededError(
+
+    def translate(response: httpx.Response) -> BaseException | None:
+        if is_coverage_rejection(response):
+            return CoverageError(request=response.request)
+        if response.status_code == 429:
+            return QuotaExceededError(
                 "Open-Meteo request limit reached",
-                reset_at=quota_reset_at(resp),
-                request=resp.request,
+                reset_at=quota_reset_at(response),
+                request=response.request,
             )
-        resp.raise_for_status()
-        try:
-            return resp.json()
-        except ValueError as exc:  # malformed body is an upstream failure, not a bug here
-            raise httpx.DecodingError("Open-Meteo returned invalid JSON", request=resp.request) from exc
-    raise AssertionError("unreachable: the retry loop always returns or raises")
+        return None
+
+    return await upstream.fetch_json(
+        lambda: client.get(url, params=params, timeout=timeout),
+        policy=upstream.RetryPolicy(attempts=retries + 1, timeout=timeout),
+        service="Open-Meteo",
+        label="GET",
+        # One token per upstream attempt, charged to the client that caused it (SCRUM-351).
+        spend=rate_limit.spend,
+        # One row per attempt, retries included; recording never raises (SCRUM-327).
+        on_response=lambda response: open_meteo_usage.record(url, response, label),
+        translate=translate,
+        delay=retry_delay,
+    )

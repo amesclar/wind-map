@@ -108,9 +108,21 @@ SECURITY_HEADERS = {
     # sends only the origin, never the path, to other hosts.
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "DENY",
+    # Cloud Run serves every request over HTTPS, so this can be set here rather than at a load
+    # balancer the project does not run (SCRUM-360). Two years, subdomains included: browser
+    # geolocation and the map's own https calls are unaffected, and a downgrade to http would
+    # fail closed instead of leaking the shared password in a redirect.
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+    # The app asks for browser geolocation on startup and uses nothing else a browser permission
+    # covers, so every other feature is refused by policy rather than by the user (SCRUM-360).
+    "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
     "Content-Security-Policy": (
         "default-src 'self'; "
         "script-src 'self' blob:; "
+        # `'unsafe-inline'` is deliberate (SCRUM-360): Leaflet writes inline `style` attributes for
+        # every pane and marker position, and the Vite build inlines the critical CSS and the PNG
+        # export's canvas styles, so a style hash or nonce cannot cover them. Revisit only if the
+        # map's styling moves out of inline attributes; removing it breaks the map silently.
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: blob: https:; "
         "font-src 'self' data:; "

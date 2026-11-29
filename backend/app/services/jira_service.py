@@ -6,6 +6,7 @@ import re
 import httpx
 
 from backend.app import config
+from backend.app.services import upstream
 from backend.app.services.feedback_attachments import Attachment
 
 logger = logging.getLogger(__name__)
@@ -16,6 +17,13 @@ FALLBACK_ISSUE_TYPE = "Task"
 
 class JiraError(Exception):
     """Jira timed out, was unreachable or rejected the issue. Carries no response body."""
+
+
+def _policy(timeout: float) -> upstream.RetryPolicy:
+    """One attempt only: filing or editing an issue is not safe to replay, so a 4xx *and* a timeout
+    both fail on the first try rather than risk a duplicate (SCRUM-359). The shared policy still
+    owns the timeout and the one-line failure log."""
+    return upstream.RetryPolicy(attempts=1, timeout=timeout, retryable=frozenset())
 
 
 def build_description(
@@ -58,7 +66,13 @@ async def _post(client: httpx.AsyncClient, summary: str, description: str, issue
             "labels": [config.FEEDBACK_LABEL],
         }
     }
-    return await client.post(f"{config.JIRA_BASE_URL}/rest/api/2/issue", json=payload)
+    return await upstream.fetch(
+        lambda: client.post(f"{config.JIRA_BASE_URL}/rest/api/2/issue", json=payload),
+        policy=_policy(config.JIRA_TIMEOUT_SECONDS),
+        service="Jira",
+        label="POST",
+        raise_for_status=False,
+    )
 
 
 async def create_feedback_issue(summary: str, description: str, feedback_type: str) -> dict[str, str]:
@@ -103,10 +117,16 @@ async def attach_files(issue_key: str, attachments: list[Attachment]) -> None:
     files = [("file", (item.name, item.content, item.content_type)) for item in attachments]
     try:
         async with _client(config.JIRA_ATTACHMENT_TIMEOUT_SECONDS) as client:
-            response = await client.post(
-                f"{config.JIRA_BASE_URL}/rest/api/2/issue/{issue_key}/attachments",
-                files=files,
-                headers={"X-Atlassian-Token": "no-check"},
+            response = await upstream.fetch(
+                lambda: client.post(
+                    f"{config.JIRA_BASE_URL}/rest/api/2/issue/{issue_key}/attachments",
+                    files=files,
+                    headers={"X-Atlassian-Token": "no-check"},
+                ),
+                policy=_policy(config.JIRA_ATTACHMENT_TIMEOUT_SECONDS),
+                service="Jira",
+                label="POST",
+                raise_for_status=False,
             )
     except httpx.HTTPError as exc:
         logger.warning("Jira attachment request failed: %s", type(exc).__name__)
@@ -121,7 +141,13 @@ async def append_description_note(issue_key: str, description: str, note: str) -
     payload = {"fields": {"description": f"{description}\n\n{note}"}}
     try:
         async with _client(config.JIRA_TIMEOUT_SECONDS) as client:
-            response = await client.put(f"{config.JIRA_BASE_URL}/rest/api/2/issue/{issue_key}", json=payload)
+            response = await upstream.fetch(
+                lambda: client.put(f"{config.JIRA_BASE_URL}/rest/api/2/issue/{issue_key}", json=payload),
+                policy=_policy(config.JIRA_TIMEOUT_SECONDS),
+                service="Jira",
+                label="PUT",
+                raise_for_status=False,
+            )
     except httpx.HTTPError as exc:
         logger.warning("Jira description update failed: %s", type(exc).__name__)
         raise JiraError("Jira description update failed") from exc
