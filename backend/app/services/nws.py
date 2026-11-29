@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 
 from backend.app.config import NWS_BASE_URL, NWS_RETRIES, NWS_TIMEOUT_SECONDS, NWS_USER_AGENT
-from backend.app.services import open_meteo
+from backend.app.services import open_meteo, rate_limit
 from backend.app.services.forecast_cache import NwsGridCache
 from backend.app.services.open_meteo import retry_delay
 
@@ -43,6 +43,8 @@ async def _get_json(url: str) -> Any:
     client = open_meteo.shared_client()
     attempt = 0
     while True:
+        # One token per upstream attempt, charged to the client that caused it (SCRUM-351).
+        rate_limit.spend()
         try:
             response = await client.get(url, headers=headers, timeout=NWS_TIMEOUT_SECONDS)
         except httpx.TransportError:
