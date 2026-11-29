@@ -171,7 +171,13 @@ def test_every_response_carries_the_security_headers(client):
     # The OSM tile policy requires a Referer from web pages and forbids `same-origin` (SCRUM-288).
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert response.headers["x-frame-options"] == "DENY"
+    # Cloud Run serves HTTPS and the app is the last hop, so it can send HSTS itself (SCRUM-360).
+    assert response.headers["strict-transport-security"] == "max-age=63072000; includeSubDomains"
+    # Geolocation is the only browser feature the app asks for; everything else is refused.
+    assert response.headers["permissions-policy"] == "geolocation=(self), camera=(), microphone=()"
     policy = response.headers["content-security-policy"]
     assert "default-src 'self'" in policy
     assert "frame-ancestors 'none'" in policy
     assert "object-src 'none'" in policy
+    # The inline-style concession is load-bearing for Leaflet and the Vite build (SCRUM-360).
+    assert "style-src 'self' 'unsafe-inline'" in policy
