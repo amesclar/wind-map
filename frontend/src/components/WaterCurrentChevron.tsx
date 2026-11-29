@@ -53,6 +53,10 @@ export function buildCurrentChevronIcon(pt: CurrentPoint, size: number = CURRENT
 /**
  * Pop-up for a clicked chevron (SCRUM-99): speed in the user's unit, the direction the water
  * flows towards, the source and the selected hour. No request is made to open it.
+ *
+ * The trail of the selected hour matters as much as the flow, so the card ends in the shared tide
+ * slot (SCRUM-375): like the wind and saved-location pop-ups, it is empty here and `MapView` fills
+ * it on `popupopen`.
  */
 export function buildCurrentPopup(
   pt: CurrentPoint,
@@ -71,6 +75,7 @@ export function buildCurrentPopup(
       <div style="margin-top: 4px; color: #a3a3a3; font-size: 11px;">🧭 ${escapeHtml(direction)} toward</div>
       <div style="margin-top: 2px; color: #6b7280; font-size: 10px;">${escapeHtml(CURRENT_SOURCE)}</div>
       ${timeLabel ? `<div style="margin-top: 2px; color: #9ca3af; font-size: 11px;">🕒 ${escapeHtml(timeLabel)}</div>` : ''}
+      <div data-tide-slot data-tide-lat="${pt.latitude}" data-tide-lon="${pt.longitude}"></div>
     </div>
   `;
 }

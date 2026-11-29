@@ -127,30 +127,46 @@ export function generateWaveKeySvg(heightM: number, size: number = 20): string {
 export const WAVE_ARROW_MIN_HIT_PX = 32;
 
 /**
+ * How far a wave arrow steps aside when the current chevrons are on (SCRUM-374). Both grids come
+ * from the same marine lattice, so a wave point and a current point often round to the same lat/lon
+ * and the two 28 px icons land on top of each other; the arrow is added last and swallowed the
+ * click. Half an icon apart leaves each glyph its own hit area.
+ */
+export const WAVE_CURRENT_OFFSET_PX = 14;
+
+/**
  * Leaflet icon for a wave arrow; the data attributes make the tier and hit area testable.
  *
  * The smallest tier draws a 28 px glyph, so its icon box grows to the 32 px minimum and the glyph
  * is centred in it rather than stretched: the pointer target grows, the arrow does not.
+ *
+ * `offset` moves the glyph on screen by [x, y] pixels (positive is right and down) while the
+ * marker stays anchored to its point; the anchor moves the other way, because Leaflet places the
+ * anchor pixel of the icon on the lat/lon.
  */
-export function buildWaveArrowIcon(pt: WavePoint): L.DivIcon {
+export function buildWaveArrowIcon(pt: WavePoint, offset: [number, number] = [0, 0]): L.DivIcon {
   const tier = waveTier(pt.height_m);
   const box = Math.max(tier.size, WAVE_ARROW_MIN_HIT_PX);
   return L.divIcon({
     className: 'wave-arrow-marker',
     html: `<div data-wave-arrow data-tier="${tier.id}" data-hit="${box}" style="width:${box}px;height:${box}px;line-height:0;cursor:pointer;display:flex;align-items:center;justify-content:center;">${generateWaveArrowSvg(pt.height_m, pt.direction_deg, tier.size)}</div>`,
     iconSize: [box, box],
-    iconAnchor: [box / 2, box / 2],
+    iconAnchor: [box / 2 - offset[0], box / 2 - offset[1]],
   });
 }
 
 function seriesRow(row: WaveSeriesPoint, unitSystem: UnitSystem): string {
-  const time = row.time.length >= 16 ? `${row.time.slice(5, 10)} ${row.time.slice(11, 16)}` : row.time;
+  // Date and hour are their own columns (SCRUM-373): together in one 5.2em cell, `11-29 17:00`
+  // wrapped onto two lines and read as two rows under a header that only said "Hour".
+  const date = row.time.length >= 10 ? row.time.slice(5, 10) : row.time;
+  const hour = row.time.length >= 16 ? row.time.slice(11, 16) : '';
   const direction = degreesToCardinal(row.direction_deg);
-  return `<div style="display:flex;justify-content:space-between;gap:6px;color:#d1d5db;">
-    <span style="width:5.2em;">${escapeHtml(time)}</span>
-    <span style="width:4.2em;text-align:right;color:#7dd3fc;">${escapeHtml(formatWaveHeight(row.height_m, unitSystem))}</span>
-    <span style="width:2.8em;text-align:right;">${row.period_s.toFixed(0)} s</span>
-    <span style="width:3.6em;text-align:right;">${escapeHtml(direction)}</span>
+  return `<div style="display:flex;justify-content:space-between;gap:6px;color:#d1d5db;white-space:nowrap;">
+    <span style="width:3.4em;">${escapeHtml(date)}</span>
+    <span style="width:3.2em;">${escapeHtml(hour)}</span>
+    <span style="width:4em;text-align:right;color:#7dd3fc;">${escapeHtml(formatWaveHeight(row.height_m, unitSystem))}</span>
+    <span style="width:2.6em;text-align:right;">${row.period_s.toFixed(0)} s</span>
+    <span style="width:3.4em;text-align:right;">${escapeHtml(direction)}</span>
   </div>`;
 }
 
@@ -170,8 +186,8 @@ export function buildWaveSeriesHtml(
     return `<div data-wave-series style="color:#9ca3af;">No hourly wave data for this point.</div>`;
   }
   return `<div data-wave-series data-wave-count="${series.length}" style="max-height:150px;overflow-y:auto;margin-top:4px;border-top:1px solid #374151;padding-top:4px;">
-    <div style="display:flex;justify-content:space-between;gap:6px;color:#6b7280;font-size:10px;position:sticky;top:0;background:#1f2937;">
-      <span style="width:5.2em;">Hour</span><span style="width:4.2em;text-align:right;">Height</span><span style="width:2.8em;text-align:right;">Period</span><span style="width:3.6em;text-align:right;">From</span>
+    <div style="display:flex;justify-content:space-between;gap:6px;color:#6b7280;font-size:10px;position:sticky;top:0;background:#1f2937;white-space:nowrap;">
+      <span style="width:3.4em;">Date</span><span style="width:3.2em;">Hour</span><span style="width:4em;text-align:right;">Height</span><span style="width:2.6em;text-align:right;">Period</span><span style="width:3.4em;text-align:right;">From</span>
     </div>
     ${series.map((row) => seriesRow(row, unitSystem)).join('')}
   </div>`;

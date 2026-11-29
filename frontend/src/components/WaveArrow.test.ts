@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  WAVE_CURRENT_OFFSET_PX,
   buildWaveArrowIcon,
   buildWavePopup,
   generateWaveArrowSvg,
@@ -150,6 +151,26 @@ describe('buildWaveArrowIcon (SCRUM-263)', () => {
   });
 });
 
+describe('buildWaveArrowIcon (SCRUM-374)', () => {
+  type Icon = { options: { iconSize: [number, number]; iconAnchor: [number, number] } };
+  const options = (offset?: [number, number]) => (buildWaveArrowIcon(point, offset) as Icon).options;
+
+  it('centres the glyph on its point by default', () => {
+    const { iconSize, iconAnchor } = options();
+
+    expect(iconAnchor).toEqual([iconSize[0] / 2, iconSize[1] / 2]);
+  });
+
+  it('moves the glyph aside, not the marker, when the currents are on', () => {
+    const { iconSize, iconAnchor } = options([WAVE_CURRENT_OFFSET_PX, WAVE_CURRENT_OFFSET_PX]);
+
+    expect(iconAnchor).toEqual([
+      iconSize[0] / 2 - WAVE_CURRENT_OFFSET_PX,
+      iconSize[1] / 2 - WAVE_CURRENT_OFFSET_PX,
+    ]);
+  });
+});
+
 describe('buildWavePopup (SCRUM-234)', () => {
   it('shows the height in the user’s unit, the period and where the waves come from', () => {
     const html = buildWavePopup(point, 'imperial', 'Mon 23 Nov 12:00 PST');
@@ -168,8 +189,19 @@ describe('buildWavePopup (SCRUM-234)', () => {
     const html = buildWavePopup(point, 'metric', null, series);
 
     expect(html).toContain('data-wave-count="48"');
-    expect(html).toContain('11-26 00:00');
     expect(html).not.toContain('Loading the next 48 h');
+  });
+
+  it('names the date and the hour in their own columns so a row cannot wrap (SCRUM-373)', () => {
+    const html = buildWavePopup(point, 'metric', null, [seriesPoint(17)]);
+
+    const table = parse(html).querySelector('[data-wave-series]') as HTMLElement;
+    const header = table.firstElementChild?.textContent ?? '';
+    expect(header).toContain('Date');
+    expect(header).toContain('Hour');
+
+    const cells = [...(table.lastElementChild?.children ?? [])].map((cell) => cell.textContent);
+    expect(cells.slice(0, 2)).toEqual(['11-26', '17:00']);
   });
 
   it('explains an empty or failed series without hiding the summary', () => {

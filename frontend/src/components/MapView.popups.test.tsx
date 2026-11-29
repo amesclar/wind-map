@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapView } from './MapView';
+import { buildCurrentPopup } from './WaterCurrentChevron';
 import { makeForecast, makeLocation, makePoint } from '../test/fixtures';
 import { createdMarkers, currentMap, markerAt, resetLeafletMock } from '../test/leafletMock';
 import * as api from '../api/client';
@@ -134,6 +135,27 @@ describe('MapView popup tide block (SCRUM-316)', () => {
 
     await waitFor(() => expect(slot.textContent).toContain('Tide · above MSL'));
     expect(api.fetchPointTide).toHaveBeenCalledWith(48.19, -122.74, null);
+    popup.remove();
+  });
+
+  it('fills the tide inside a water-current pop-up (SCRUM-375)', async () => {
+    vi.mocked(api.fetchPointTide).mockResolvedValueOnce(tide);
+    render(<MapView {...baseProps} locations={[]} />);
+    const popup = document.createElement('div');
+    popup.className = 'leaflet-popup';
+    popup.innerHTML = buildCurrentPopup(
+      // A point the earlier tests have not cached, so this one really makes the request.
+      { latitude: 48.31, longitude: -122.61, velocity_knots: 1.2, direction_deg: 90 },
+      'knots',
+      'Mon 23 Nov 12:00 PST',
+    );
+    document.body.append(popup);
+    act(() => currentMap().fire('popupopen', { popup: { getElement: () => popup } }));
+
+    const slot = popup.querySelector<HTMLElement>('[data-tide-slot]')!;
+    await waitFor(() => expect(slot.textContent).toContain('Tide · above MSL'));
+    expect(slot.textContent).toContain('last low');
+    expect(api.fetchPointTide).toHaveBeenCalledWith(48.31, -122.61, null);
     popup.remove();
   });
 
