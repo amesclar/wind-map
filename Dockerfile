@@ -63,7 +63,7 @@ CMD ["pytest", "--cov"]
 # embeds golang.org/x/net v0.60.0 and go-jose v4.1.4, which the image scan reports as fixable HIGH
 # advisories (CVE-2026-78661, CVE-2026-116587). Those two modules are raised to their fixed versions
 # here; the release's own code is untouched, and the checkout is checked against the pinned commit.
-FROM golang:1.26-alpine AS litestream-builder
+FROM golang:1.27-alpine AS litestream-builder
 
 ARG LITESTREAM_VERSION="0.5.18"
 ARG LITESTREAM_COMMIT="057d39564c75ebd67ba042410a7ffa05ad4c242d"
