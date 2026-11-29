@@ -4,7 +4,9 @@ source = backend/app
 branch = False
 
 [report]
-# Baseline when added was 99%; keep a small margin so CI only fails on a real drop.
+# Ratcheted to the measured baseline (SCRUM-349): 97.30% on 2026-11-29, rounded down to 97, which
+# is where it already was. Raise this with the baseline as it climbs; lower it only with a linked
+# ticket that says why (see the ratchet rule in .kiro/steering/quality-gates.md).
 fail_under = 97
 show_missing = True
 exclude_lines =

@@ -65,6 +65,52 @@ jobs:
         continue-on-error: true
         run: npm audit --audit-level=high
 
+  e2e:
+    name: E2E (Playwright, chromium)
+    # Non-blocking while it proves itself (SCRUM-352): a flaky smoke run must not hold up a merge
+    # until the suite has a few weeks of green history, then this line goes and the job becomes
+    # required in branch protection.
+    continue-on-error: true
+    # Build, browser download, server start and six specs; the whole run takes about three minutes,
+    # so twenty leaves room for a cold npm cache without a hung runner holding a queue slot.
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Run the smoke suite against the built app
+        run: npm run e2e
+        working-directory: frontend
+        env:
+          E2E_PYTHON: python
+      - name: Upload the trace and screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
   docker:
     name: Docker image (build, smoke test, Trivy scan)
     runs-on: ubuntu-latest

@@ -1,0 +1,19 @@
+# Documentation
+
+The [README](../README.md) is the front page: what the app is, the screenshot, the architecture
+map, the REST route table and a quick start. Everything with more detail lives here.
+
+| Document | What it covers |
+| :--- | :--- |
+| [features.md](features.md) | Every feature, in the words the UI uses: models, overlays, exports, quota handling |
+| [api.md](api.md) | Route parameters, the `time` limits, per-client rate limits and upstream failure modes |
+| [deployment.md](deployment.md) | Docker, the CARTO and Google keys, password protection, Litestream, Google Cloud Run, the self-hosted Open-Meteo fallback |
+| [development.md](development.md) | Local backend and frontend, the test suites, the CI checks, versioning and the AI coding rules |
+| [operations.md](operations.md) | Running the deployed service: health and readiness checks, logs, monitoring, alerts |
+| [product-requirements.md](product-requirements.md) | The requirements record: every capability with the ticket that added it and how it is built |
+
+Release notes are one file per version in [../release-notes/](../release-notes/), and the README
+screenshot is [screenshot.png](screenshot.png).
+
+Add a new page to the table above rather than growing the README; `pytest backend/tests/test_docs.py`
+fails when a page here is not linked from this index or when a relative link points at nothing.

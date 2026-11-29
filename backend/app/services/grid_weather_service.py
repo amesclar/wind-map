@@ -17,18 +17,17 @@ from datetime import UTC, datetime
 import httpx
 
 from backend.app.config import (
-    CACHE_TTL_SECONDS,
     DEFAULT_MODEL,
     GRID_REQUEST_MAX_POINTS,
     OPEN_METEO_FORECAST_URL,
     OPEN_METEO_GRID_TIMEOUT_SECONDS,
 )
-from backend.app.database import db_connection
 from backend.app.models import GridWindPoint
 from backend.app.services import open_meteo
+from backend.app.services.grid_weather_cache import read_cached_points, store_series
 from backend.app.services.model_availability import refresh_clock
 from backend.app.services.time_window import hour_key
-from backend.app.units import as_optional_float, c_to_f, coord_key
+from backend.app.units import as_optional_float, c_to_f
 
 GRID_VARIABLES = ("wind_speed_10m", "wind_gusts_10m", "wind_direction_10m", "temperature_2m")
 
@@ -58,21 +57,21 @@ async def get_grid_wind(
     hour = hour_key(at)
     now = time.time()
     clock = await refresh_clock(model) if refresh else None
-    results, missing = _read_cached_points(points, model, hour, now, None if clock is None else clock.timestamp())
+    results, missing = read_cached_points(points, model, hour, now, None if clock is None else clock.timestamp())
     if not missing:
         return results
 
     if at is None:
         # No DB connection is held during the HTTP call.
         fetched = await _fetch_current(missing, model)
-        _store_series({hour: fetched}, model, now)
+        store_series({hour: fetched}, model, now)
         return _merge(points, results, fetched)
 
     # One response already carries the whole UTC day, so cache every hour of it. The rest of a
     # multi-hour range is then served from SQLite instead of repeating the Open-Meteo call
     # (SCRUM-166), which used to trip its rate limit.
     series = await _fetch_hourly_day(missing, model, at)
-    _store_series(series, model, now)
+    store_series(series, model, now)
     return _merge(points, results, series[hour])
 
 
@@ -89,107 +88,6 @@ def _merge(
     """
     by_coord = {(point.latitude, point.longitude): point for point in (*cached, *fetched)}
     return [by_coord[point] for point in points if point in by_coord]
-
-
-def _read_cached_points(
-    points: list[tuple[float, float]],
-    model: str,
-    hour: str,
-    now: float,
-    min_cached_at: float | None = None,
-) -> tuple[list[GridWindPoint], list[tuple[float, float]]]:
-    """Split points into cached results and coordinates that still need fetching.
-
-    `min_cached_at` (SCRUM-113) also rejects rows older than a refresh's run clock, which is how
-    one click refetches only the points the newest run obsoleted.
-
-    One statement per request (SCRUM-174) instead of one per point: a full view used to
-    run up to 900 SELECTs, which measured 5-6 ms per lookup. The rounded latitudes bound the
-    scan, and the dict lookup keeps the caller's point order (and drops rows outside the box).
-    """
-    if not points:
-        return [], []
-    keys = {coord_key(lat, lon) for lat, lon in points}
-    lat_keys = sorted({lat_key for lat_key, _ in keys})
-    placeholders = ",".join("?" for _ in lat_keys)
-    floor = "" if min_cached_at is None else " AND cached_at>=?"
-    floor_values = () if min_cached_at is None else (min_cached_at,)
-    with db_connection() as conn:
-        rows = conn.execute(
-            "SELECT lat_key, lon_key, wind_speed_knots, wind_gust_knots, wind_direction_deg, "  # noqa: S608
-            "temperature_f "
-            "FROM grid_weather_cache "
-            "WHERE model=? AND hour=? AND expires_at>? AND temperature_f IS NOT NULL "
-            f"AND lat_key IN ({placeholders}){floor}",  # only generated placeholders, every value is bound
-            (model, hour, now, *lat_keys, *floor_values),
-        ).fetchall()
-    cached = {(row["lat_key"], row["lon_key"]): row for row in rows}
-
-    results: list[GridWindPoint] = []
-    missing: list[tuple[float, float]] = []  # original coords for missing cache entries
-    for lat, lon in points:
-        row = cached.get(coord_key(lat, lon))
-        if row is None:
-            missing.append((lat, lon))
-            continue
-        results.append(
-            GridWindPoint(
-                latitude=lat,
-                longitude=lon,
-                wind_speed_knots=row["wind_speed_knots"],
-                wind_gust_knots=row["wind_gust_knots"],
-                wind_direction_deg=row["wind_direction_deg"],
-                temperature_f=row["temperature_f"],
-                time=None if hour == "current" else hour,
-            )
-        )
-    return results, missing
-
-
-def _store_series(series: dict[str, list[GridWindPoint]], model: str, now: float) -> None:
-    """Write every hour of one fetched day in a single transaction (SCRUM-274).
-
-    A forecast-hour request used to call the store once per hour, so one grid request paid 24
-    connect/commit/close cycles and each of them could collide with a reader.
-
-    A no-data point is not cached (SCRUM-225): a temporary upstream gap must not be served as calm
-    wind for the whole TTL, and `_read_cached_points` only reads rows with a value.
-    """
-    rows = [
-        (
-            *coord_key(p.latitude, p.longitude),
-            model,
-            hour,
-            now,
-            now + CACHE_TTL_SECONDS,
-            p.wind_speed_knots,
-            p.wind_gust_knots,
-            p.wind_direction_deg,
-            p.temperature_f,
-        )
-        for hour, hour_points in series.items()
-        for p in hour_points
-        if p.wind_speed_knots is not None and p.temperature_f is not None
-    ]
-    if not rows:
-        return
-    with db_connection() as conn:
-        conn.executemany(
-            """
-            INSERT INTO grid_weather_cache
-                (lat_key, lon_key, model, hour, cached_at, expires_at,
-                 wind_speed_knots, wind_gust_knots, wind_direction_deg, temperature_f)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(lat_key, lon_key, model, hour) DO UPDATE SET
-                cached_at=excluded.cached_at,
-                expires_at=excluded.expires_at,
-                wind_speed_knots=excluded.wind_speed_knots,
-                wind_gust_knots=excluded.wind_gust_knots,
-                wind_direction_deg=excluded.wind_direction_deg,
-                temperature_f=excluded.temperature_f
-            """,
-            rows,
-        )
 
 
 def _chunks(points: list[tuple[float, float]]) -> list[list[tuple[float, float]]]:
