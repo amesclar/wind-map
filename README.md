@@ -80,7 +80,10 @@ wind-map/
     │   │                        # ExportRangeStatus, ExportTimesFields, mapExportOptions.ts),
     │   │                        # MapNotices.tsx (the notice stack over the map), locationMarker.ts (the
     │   │                        # saved-location icon and pop-up),
-    │   │                        # MapSettingsModal, PreferencesModal, QuotaWarningDialog,
+    │   │                        # MapSettingsModal and its sections (MapSettingsBaseMap, MapSettingsCartoKey,
+    │   │                        # MapSettingsLayers, mapSettingsSchema, mapSettingsControls,
+    │   │                        # mapSettingsTheme), PreferencesModal,
+    │   │                        # QuotaWarningDialog,
     │   │                        # FeedbackModal, mapTiles.ts (base, chart, seamark & NONNA configs) and
     │   │                        # seamapLayer.ts (the lazily imported MapLibre style)
     │   ├── hooks/               # useMapInstance.ts (the Leaflet map, its zoom and the export registration),
