@@ -28,27 +28,6 @@ def test_default_seeded_location(client):
     assert abs(default_loc["longitude"] - (-122.6064)) < 0.01
 
 
-def test_create_location_and_list_it(client):
-    # Add new location
-    new_loc = {
-        "name": "Seattle, WA",
-        "latitude": 47.6062,
-        "longitude": -122.3321,
-        "admin1": "Washington",
-        "country": "United States",
-    }
-    create_resp = client.post("/api/locations", json=new_loc)
-    assert create_resp.status_code == 201
-    created_data = create_resp.json()
-    assert created_data["name"] == "Seattle, WA"
-    loc_id = created_data["id"]
-
-    # Verify present in list
-    list_resp = client.get("/api/locations")
-    ids = [loc["id"] for loc in list_resp.json()]
-    assert loc_id in ids
-
-
 def test_weather_models_list(client):
     resp = client.get("/api/weather/models")
     assert resp.status_code == 200
@@ -141,21 +120,17 @@ def test_cross_origin_requests_get_no_cors_headers_by_default(client):
 # ---------------------------------------------------------------------------
 
 
-def test_deleting_a_location_is_no_longer_offered(client):
-    # SCRUM-345 retired the write: the row is still listed and no DELETE route serves it. The answer
-    # to the request itself depends on the build: with a frontend present it falls through to the SPA
-    # path (405), and without one there is no matching path at all (404).
+def test_the_locations_route_is_read_only(client):
+    # SCRUM-345 retired the delete and SCRUM-384 the create: the rows are still listed and the only
+    # method on the path is GET. A POST depends on the build, like the DELETE below: 405 when the
+    # SPA fallback answers the path (the real deployment) and 404 when no frontend is built.
     assert [loc["id"] for loc in client.get("/api/locations").json()] != []
     assert "/api/locations/{location_id}" not in client.app.openapi()["paths"]
     assert client.delete("/api/locations/1").status_code in {404, 405}
-
-
-def test_nearby_location_returns_the_existing_one(client):
-    first = client.post("/api/locations", json={"name": "A", "latitude": 10.0, "longitude": 20.0}).json()
-    near = client.post("/api/locations", json={"name": "B", "latitude": 10.004, "longitude": 20.004}).json()
-    far = client.post("/api/locations", json={"name": "C", "latitude": 10.01, "longitude": 20.0}).json()
-    assert near["id"] == first["id"] and near["name"] == "A"
-    assert far["id"] != first["id"]
+    assert client.post("/api/locations", json={"name": "A", "latitude": 10.0, "longitude": 20.0}).status_code in {
+        404,
+        405,
+    }
 
 
 def test_weather_for_unknown_location_is_404(client, open_meteo):

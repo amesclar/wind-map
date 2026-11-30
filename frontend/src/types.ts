@@ -100,8 +100,6 @@ export type MapTileLayer =
   | 'seamap'
   | 'google_satellite';
 
-/** Body of POST /api/locations. */
-
 /** GET /api/config. */
 export interface AppConfig {
   carto_api_key?: string;

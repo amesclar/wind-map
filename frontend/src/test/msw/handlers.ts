@@ -141,10 +141,6 @@ export const handlers = [
   http.get('*/api/config', () => HttpResponse.json(APP_CONFIG)),
   http.get('*/api/health', () => HttpResponse.json({ status: 'ok', version: '0.0.0-test' })),
   http.get('*/api/locations', () => HttpResponse.json([makeLocation()])),
-  http.post('*/api/locations', async ({ request }) => {
-    const body = (await request.json()) as Partial<ReturnType<typeof makeLocation>>;
-    return HttpResponse.json(makeLocation({ id: 2, ...body }), { status: 201 });
-  }),
   http.post('*/api/feedback', () => HttpResponse.json(FEEDBACK_RESULT, { status: 201 })),
   http.get('*/api/map/google-session', () => HttpResponse.json(GOOGLE_SESSION)),
 ];

@@ -131,8 +131,7 @@ wind-map/
 | `GET`    | `/api/health`         | Liveness: the process answers, with the app version  |
 | `GET`    | `/api/ready`          | Readiness: per-dependency status; 503 when the database or land mask is unavailable |
 | `GET`    | `/api/config`         | Public frontend config: a server-side CARTO key when set, `feedback_enabled` and `google_satellite_enabled` |
-| `GET`    | `/api/locations`      | List all saved locations                             |
-| `POST`   | `/api/locations`      | Save a new verified location                         |
+| `GET`    | `/api/locations`      | List the saved locations (read-only: seeded at startup, or inserted directly) |
 | `GET`    | `/api/weather/models` | List models with update cadence, horizon and run times |
 | `GET`    | `/api/weather/models/{model}/availability` | When that model's newest run was published, and when the next is due (nulls when it publishes no metadata) |
 | `GET`    | `/api/weather`        | Get 48h forecast & current conditions for a location |

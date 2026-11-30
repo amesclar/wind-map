@@ -15,7 +15,7 @@ the application should be able to show multiple locations at once, each marked w
 the web ui should have a text box allowing users to add locations - the locations should be verified and converted to lat/long before adding to location database
 
 provide a button to list saved locations with minus sign buttons for removal
-+ Retired (SCRUM-345): the navbar count, the list modal and the delete action are gone, because nothing has saved a location since SCRUM-344. The rows already in the database are kept and still draw as map markers with their forecasts, `/api/locations` still lists them and still provides the fallback view, and `POST /api/locations` stays for API clients. `DELETE /api/locations/{id}` and `locations_repo.delete_location` are removed, so the table is read-only from the app (its `ON DELETE CASCADE` foreign key is unchanged but unreachable over HTTP).
++ Retired (SCRUM-345): the navbar count, the list modal and the delete action are gone, because nothing has saved a location since SCRUM-344. The rows already in the database are kept and still draw as map markers with their forecasts, `/api/locations` still lists them and still provides the fallback view. `DELETE /api/locations/{id}` went first and `POST /api/locations` followed once it had no caller (SCRUM-384), so the route is now `GET` only and the table is read-only over HTTP: rows come from the startup seed or a direct SQL insert. Its `ON DELETE CASCADE` foreign key is unchanged but unreachable over HTTP.
 
 wind data should include wind speed, wind gust, and wind direction
 
@@ -42,7 +42,7 @@ the user should be able to select a location and see the weather predictions for
 
 Typing in the search box queries https://geocoding-api.open-meteo.com/v1/search?name=... and displays a dropdown matching name, admin1 (state/region), country, allowing one-click selection with exact coordinates.
 
-Location entry is lookup-only (SCRUM-344): the search box and the startup position never write to the locations table. A chosen place is selected and drawn exactly like a saved location — a session-only id of `-1`, its forecast from `GET /api/weather/point` so its pop-up carries wind, temperature and tide, following the model, timezone and forecast-hour selectors — and it is forgotten on reload. `POST /api/locations` stays for API clients, but `useLocations` and the API client no longer expose an add, and startup geolocation only frames the map (no marker, no row).
+Location entry is lookup-only (SCRUM-344): the search box and the startup position never write to the locations table. A chosen place is selected and drawn exactly like a saved location — a session-only id of `-1`, its forecast from `GET /api/weather/point` so its pop-up carries wind, temperature and tide, following the model, timezone and forecast-hour selectors — and it is forgotten on reload. The API client no longer exposes an add, and startup geolocation only frames the map (no marker, no row); `POST /api/locations` was removed with the rest of the write path (SCRUM-384).
 
 # data presentation
 show 16 data points for each location starting from now and every 3 hours after that for the next 48 hours based on the user selected timezone with a default of Pacific
