@@ -32,7 +32,7 @@ docker run -d -p 5005:5005 \
   -e JIRA_FEEDBACK_PROJECT="SCRUM" \
   -v wind_data:/app/data --name wind-map wind-map
 ```
-Keep the email and token in your shell environment or a secret store, never in the repository. Without all three of `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN` the button is hidden and `POST /api/feedback` returns 503. `FEEDBACK_MAX_PER_HOUR` (default 5) caps submissions per client IP. Up to three files can ride along in the same request — 4 MB each, 12 MB in total, and only images (PNG, JPEG, GIF, WebP), PDF or plain text — so the whole request stays under 12.5 MB, well below Cloud Run's 32 MiB limit; anything larger or of another type is refused with a short reason and nothing is filed. A screenshot can also be pasted into the open form; one over 4 MB is shrunk to JPEG automatically so it fits.
+Keep the email and token in your shell environment or a secret store, never in the repository. Without all three of `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN` the button is hidden and `POST /api/feedback` returns 503. `FEEDBACK_MAX_PER_HOUR` (default 10) caps submissions per client address, and the global cap is four times it. Up to three files can ride along in the same request — 4 MB each, 12 MB in total, and only images (PNG, JPEG, GIF, WebP), PDF or plain text — so the whole request stays under 12.5 MB, well below Cloud Run's 32 MiB limit; anything larger or of another type is refused with a short reason and nothing is filed. A screenshot can also be pasted into the open form; one over 4 MB is shrunk to JPEG automatically so it fits.
 
 Open your browser at **[http://localhost:5005](http://localhost:5005)**.
 
@@ -257,7 +257,7 @@ The workflow applies these settings:
 | :--- | :--- |
 | Image | `us-west1-docker.pkg.dev/wind-app-515017/wind-map/wind-map:VERSION-<sha>` |
 | Service account | `wind-map-runner@wind-app-515017.iam.gserviceaccount.com` |
-| Env and secret | `LITESTREAM_BUCKET=wind-map-litestream-wind-app-515017`, `JIRA_BASE_URL`, `JIRA_EMAIL`; `APP_PASSWORD`, `CARTO_API_KEY`, `JIRA_API_TOKEN` and `GCP_MAP_KEY` from Secret Manager |
+| Env and secret | `LITESTREAM_BUCKET=wind-map-litestream-wind-app-515017`, `JIRA_BASE_URL`, `JIRA_EMAIL`, `TRUSTED_PROXY_HOPS=1`; `APP_PASSWORD`, `CARTO_API_KEY`, `JIRA_API_TOKEN` and `GCP_MAP_KEY` from Secret Manager |
 | Scaling | `--max-instances=1 --min-instances=0 --no-cpu-throttling` (one writer, CPU always allocated) |
 | Access | `--allow-unauthenticated`; the app's Basic Auth is the gate, not IAM |
 
@@ -275,7 +275,7 @@ gcloud run deploy wind-map --project=wind-app-515017 --region=us-west1 \
   --service-account=wind-map-runner@wind-app-515017.iam.gserviceaccount.com \
   --memory=512Mi --max-instances=1 --min-instances=0 --no-cpu-throttling \
   --allow-unauthenticated \
-  --set-env-vars=LITESTREAM_BUCKET=wind-map-litestream-wind-app-515017,JIRA_BASE_URL=https://nehes.atlassian.net,JIRA_EMAIL=you@example.com \
+  --set-env-vars=LITESTREAM_BUCKET=wind-map-litestream-wind-app-515017,JIRA_BASE_URL=https://nehes.atlassian.net,JIRA_EMAIL=you@example.com,TRUSTED_PROXY_HOPS=1 \
   --set-secrets=APP_PASSWORD=APP_PASSWORD:latest,CARTO_API_KEY=CARTO_API_KEY:latest,JIRA_API_TOKEN=JIRA_API_TOKEN:latest
 ```
 

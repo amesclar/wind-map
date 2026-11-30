@@ -61,3 +61,21 @@ step, and `OPEN_METEO_DAILY_CALL_LIMIT` should be updated to match it.
 
 **5xx rate.** Provider failures are 502 with a short message; 500 means the app itself failed. Read
 the traceback in the logs, and check `/api/weather/quota` before assuming an upstream cause.
+
+## Shared addresses and demos
+
+The per-client limits key on the address the outermost proxy appended (SCRUM-298), so every device
+behind one Wi-Fi, or behind carrier NAT, shares one budget. That is deliberate, but it means a room
+of phones can spend a bucket one phone would never reach. For a hands-on session, widen the budgets
+on the service for the session and put them back afterwards:
+
+```bash
+gcloud run services update wind-map --project=wind-app-515017 --region=us-west1 \
+  --update-env-vars=FEEDBACK_MAX_PER_HOUR=40,RATE_LIMIT_PER_MINUTE=600,RATE_LIMIT_BURST=200,AUTH_FAILURE_LIMIT=20
+```
+
+`TRUSTED_PROXY_HOPS=1` must stay set, or every request keys on the proxy address and the limits
+collapse into one global bucket again. A feedback 429 (`{"code": "feedback_rate_limited"}` with
+`Retry-After`) and a Basic Auth 429 are per address and clear on their own; the token bucket answers
+`rate_limited` with `Retry-After`, which the app shows as this app's own limit rather than
+Open-Meteo's.
