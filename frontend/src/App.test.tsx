@@ -22,7 +22,7 @@ vi.mock('./api/client', () => ({
 import * as api from './api/client';
 
 describe('app shell (SCRUM-389)', () => {
-  it('sizes the shell to the dynamic viewport so the top bar cannot scroll away', () => {
+  it('pins the shell to the viewport so the top bar cannot scroll away', () => {
     (api.fetchAppConfig as any).mockResolvedValue({});
     (api.fetchModels as any).mockResolvedValue([]);
     (api.fetchLocations as any).mockResolvedValue([]);
@@ -38,7 +38,7 @@ describe('app shell (SCRUM-389)', () => {
 
     const { container } = render(<App />);
 
-    // 100vh on iOS is taller than the visible viewport, which is what let the page scroll.
+    // Sized viewports still scrolled on iOS; `.app-shell` pins the shell with position: fixed.
     expect(container.firstElementChild?.className).toContain('app-shell');
   });
 });

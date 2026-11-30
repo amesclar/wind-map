@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { FeedbackModal } from './FeedbackModal';
 import { ApiError, submitFeedback } from '../api/client';
 import { SHRINK_FAILED_MESSAGE, shrinkScreenshot } from '../utils/screenshotPaste';
@@ -42,24 +43,30 @@ function png(name = 'shot.png', size = 1024): File {
 const attach = (...files: File[]) =>
   fireEvent.change(screen.getByTestId('feedback-file-input'), { target: { files } });
 
+const scrollTo = vi.fn();
+
 describe('FeedbackModal (SCRUM-179)', () => {
   beforeEach(() => {
     submit.mockReset();
     shrink.mockReset();
     shrink.mockImplementation(async (file: File) => file);
+    // jsdom has no scrollTo; replaced for the whole file so every close path is observable (and the
+    // delayed reset SCRUM-391 adds cannot reach the unimplemented original after a test ends).
+    scrollTo.mockReset();
+    vi.spyOn(window, 'scrollTo').mockImplementation(scrollTo);
   });
 
-  describe('keeping the top bar on a phone (SCRUM-389)', () => {
-    beforeEach(() => {
-      // jsdom has no scrollTo; replaced so every close path is observable and the suite stays quiet.
-      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    });
+  afterEach(() => {
+    // A dialog left open by a test would keep the body pinned for the next one.
+    document.body.style.position = '';
+    document.body.style.top = '';
+    document.body.style.width = '';
+  });
 
-    afterEach(() => vi.restoreAllMocks());
-
-    it('scrolls the window back to the top when the dialog closes', async () => {
+  describe('keeping the top bar on a phone (SCRUM-389, SCRUM-391)', () => {
+    it('scrolls the window back to the top when the dialog closes, then again once iOS settles', async () => {
       // iOS scrolls the window when a field takes focus; the offset outlives the dialog and hid
-      // the navbar.
+      // the navbar. iOS restores its own offset as the keyboard closes, hence the second reset.
       submit.mockResolvedValue({ issue_key: 'SCRUM-900', issue_url: 'https://example.test/SCRUM-900' });
       const { onClose } = renderModal();
       fill();
@@ -68,8 +75,9 @@ describe('FeedbackModal (SCRUM-179)', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
-      expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
       expect(onClose).toHaveBeenCalled();
+      await waitFor(() => expect(scrollTo.mock.calls.length).toBeGreaterThanOrEqual(2));
     });
 
     it('does the same when Escape closes it', () => {
@@ -77,8 +85,18 @@ describe('FeedbackModal (SCRUM-179)', () => {
 
       fireEvent.keyDown(window, { key: 'Escape' });
 
-      expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
       expect(onClose).toHaveBeenCalled();
+    });
+
+    it('pins the page while the dialog is open so it cannot be scrolled underneath', () => {
+      const { rerender } = render(<FeedbackModal isOpen onClose={vi.fn()} />);
+      expect(document.body.style.position).toBe('fixed');
+
+      rerender(<FeedbackModal isOpen={false} onClose={vi.fn()} />);
+
+      expect(document.body.style.position).toBe('');
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
     });
   });
 

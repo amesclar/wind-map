@@ -4,6 +4,7 @@ import { submitFeedback, ApiError } from '../api/client';
 import { clientInfo } from '../utils/clientInfo';
 import type { FeedbackType } from '../types';
 import { useFeedbackAttachments } from '../hooks/useFeedbackAttachments';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { FeedbackAttachments } from './FeedbackAttachments';
 
 export const MAX_SUBJECT = 50;
@@ -19,12 +20,17 @@ const TYPE_OPTIONS: { value: FeedbackType; label: string }[] = [
 const EMAIL_PATTERN = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
 
 /**
- * iOS Safari scrolls the whole window to keep a focused field above the keyboard, and with the app
- * shell filling the screen that scroll hides the navbar once the dialog is gone (SCRUM-389). Put the
- * window back where it was before the dialog opened.
+ * iOS scrolls the whole window to keep a focused field above the keyboard, which hides the navbar
+ * once the dialog is gone (SCRUM-389, SCRUM-391). Drop the keyboard first and put the window back at
+ * the top; the repeat after the animation covers the offset iOS restores by itself as the keyboard
+ * closes.
  */
 function resetWindowScroll(): void {
-  if (typeof window !== 'undefined') window.scrollTo(0, 0);
+  if (typeof window === 'undefined') return;
+  const active = document.activeElement;
+  if (active instanceof HTMLElement) active.blur();
+  window.scrollTo(0, 0);
+  window.setTimeout(() => window.scrollTo(0, 0), 300);
 }
 
 interface FeedbackModalProps {
@@ -75,6 +81,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uid = useId();
   const id = (name: string) => `${uid}-${name}`;
+
+  useBodyScrollLock(isOpen);
 
   // Focus the first field on open and give focus back to the trigger on close.
   useEffect(() => {
