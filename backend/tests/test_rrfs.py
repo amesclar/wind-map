@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
+from backend.app.database import db_connection
 from backend.app.services import grid_weather_service as grid_service
 from backend.app.services import open_meteo
 from backend.app.services.grid_weather_service import COVERAGE_SPLIT_MAX_REQUESTS, get_grid_wind
@@ -129,12 +130,18 @@ def test_point_forecast_outside_rrfs_is_no_data_not_an_error(client, open_meteo,
     assert len(calls) == 2  # a no-data answer is never cached
 
 
+def seed_location(name: str, latitude: float, longitude: float) -> None:
+    """Insert a row directly: the locations API is read-only since SCRUM-384."""
+    with db_connection() as conn:
+        conn.execute(
+            "INSERT INTO locations (name, latitude, longitude, is_default) VALUES (?, ?, ?, 0);",
+            (name, latitude, longitude),
+        )
+
+
 def test_all_weather_gives_an_outside_location_no_data(client, open_meteo, monkeypatch):
     """The marker for a saved Paris location has null wind, so it renders "No data"."""
-    client.post(
-        "/api/locations",
-        json={"name": "Paris", "latitude": 48.85, "longitude": 2.35},
-    )
+    seed_location("Paris", 48.85, 2.35)
     stub_rrfs(monkeypatch)
 
     resp = client.get(f"/api/weather/all?model={RRFS}")

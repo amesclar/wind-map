@@ -135,17 +135,6 @@ export function fetchModelAvailability(model: string): Promise<ModelAvailability
   return request(`/weather/models/${encodeURIComponent(model)}/availability`, 'Failed to load model availability');
 }
 
-export function fetchWeather(
-  locationId: number,
-  model: string = DEFAULT_MODEL,
-  timezone: string = DEFAULT_TIMEZONE,
-  { signal, refresh = false }: ForecastRequestOptions = {},
-): Promise<WeatherForecastResponse> {
-  const params: Params = { location_id: locationId, model, timezone };
-  if (refresh) params.refresh = true;
-  return request('/weather', 'Failed to load weather data', { params, signal });
-}
-
 export function fetchAllWeather(
   model: string = DEFAULT_MODEL,
   timezone: string = DEFAULT_TIMEZONE,

@@ -29,6 +29,3 @@ CURRENT_HORIZON_HOURS = 240
 WAVES_HORIZON_HOURS = 240
 WAVES_POINT_LAND_TOLERANCE_KM = 5.0
 WAVES_MIN_LAND_TOLERANCE_KM = 3.0
-
-# A new location within this many degrees (~500 m) of a saved one is treated as the same.
-DUPLICATE_LOCATION_RADIUS_DEG = 0.005
