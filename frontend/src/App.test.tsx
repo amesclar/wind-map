@@ -1,5 +1,5 @@
 import { render, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 vi.mock('leaflet', () => import('./test/leafletMock'));
@@ -21,8 +21,14 @@ vi.mock('./api/client', () => ({
 
 import * as api from './api/client';
 
-describe('app shell (SCRUM-389)', () => {
-  it('pins the shell to the viewport so the top bar cannot scroll away', () => {
+describe('app shell (SCRUM-389, SCRUM-393)', () => {
+  afterEach(() => {
+    // jsdom has no visual viewport; the fake this suite installs must not leak.
+    delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+    document.documentElement.removeAttribute('style');
+  });
+
+  it('pins the shell to the visible window so the top bar cannot scroll away', () => {
     (api.fetchAppConfig as any).mockResolvedValue({});
     (api.fetchModels as any).mockResolvedValue([]);
     (api.fetchLocations as any).mockResolvedValue([]);
@@ -36,10 +42,17 @@ describe('app shell (SCRUM-389)', () => {
     (api.parseQuotaExhausted as any).mockReturnValue(null);
     (api.fetchWindGrid as any).mockResolvedValue([]);
 
+    // iOS leaves the visual viewport scrolled inside the layout viewport after the feedback
+    // keyboard closes (SCRUM-393), so the shell reads the visible window's box instead.
+    const viewport = Object.assign(new EventTarget(), { height: 678, offsetTop: 0 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+
     const { container } = render(<App />);
 
-    // Sized viewports still scrolled on iOS; `.app-shell` pins the shell with position: fixed.
+    // Sized viewports still scrolled on iOS; `.app-shell` pins the shell with position: fixed,
+    // and the CSS places it from the visible window's top and height.
     expect(container.firstElementChild?.className).toContain('app-shell');
+    expect(document.documentElement.style.getPropertyValue('--vv-height')).toBe('678px');
   });
 });
 

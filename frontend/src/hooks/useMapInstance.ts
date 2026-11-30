@@ -42,10 +42,11 @@ export function useMapInstance({ initialCenter, onZoomLevelChange }: MapInstance
   const initialCenterRef = useLatest(initialCenter);
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    const container = containerRef.current;
+    if (!container || mapRef.current) return;
 
     const target = initialCenterRef.current;
-    const instance = L.map(containerRef.current, {
+    const instance = L.map(container, {
       center: target ? [target.latitude, target.longitude] : DEFAULT_MAP_CENTER,
       zoom: DEFAULT_MAP_ZOOM,
       zoomControl: false,
@@ -57,7 +58,14 @@ export function useMapInstance({ initialCenter, onZoomLevelChange }: MapInstance
     // (SCRUM-204): a capture right after a layer is enabled must not miss it.
     const unregisterCapture = registerCaptureMap(instance);
 
+    // The shell follows the visual viewport (SCRUM-393), so this box can change size without the
+    // window resizing. Leaflet only listens to the window and would keep painting at the old size.
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => instance.invalidateSize());
+    observer?.observe(container);
+
     return () => {
+      observer?.disconnect();
       unregisterCapture();
       instance.remove();
       mapRef.current = null;
