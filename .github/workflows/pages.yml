@@ -1,7 +1,7 @@
 name: Pages
 
 # Publishes only the static share page (SCRUM-382). The app is not served from here and no other
-# repository content is published: `path: share` is the whole upload.
+# repository content is published: the `_site` artifact holds the share directory alone.
 on:
   push:
     branches: [master]
