@@ -27,9 +27,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The page's own og:url and og:image name /share/, so the artifact has to keep that path:
+      # uploading share/ directly would put the files at the site root instead.
+      - name: Stage the page under /share
+        run: |
+          mkdir -p _site
+          cp -r share _site/share
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: share
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

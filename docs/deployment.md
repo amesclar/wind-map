@@ -283,7 +283,7 @@ Cloud Run must allow unauthenticated requests so the app can answer with its own
 challenge; IAM is not the gate. Without `APP_PASSWORD` the same command would publish an open site,
 so the secret is part of the deployment, not an option.
 
-**Share page (SCRUM-382).** `share/` holds the public page a texted or pasted link previews as, so the crawler gets a title, a description and a graphic instead of the app's 401. GitHub Pages publishes that directory and nothing else (`.github/workflows/pages.yml`, `path: share`); the app does not serve it, and `backend/tests/test_share_page.py` keeps `/share` at 401. The page is static HTML with no JavaScript.
+**Share page (SCRUM-382).** `share/` holds the public page a texted or pasted link previews as, so the crawler gets a title, a description and a graphic instead of the app's 401. GitHub Pages publishes that directory and nothing else (`.github/workflows/pages.yml` copies it to `_site/share` and uploads `_site`, so the published path matches the page's own `og:url` and `og:image`); the app does not serve it, and `backend/tests/test_share_page.py` keeps `/share` at 401. The page is static HTML with no JavaScript.
 
 - URL: <https://amesclar.github.io/wind-map/share/>, with `Pages` enabled for the repository and **GitHub Actions** as its source (Settings → Pages).
 - The app link lives in one place: the button's `href` in `share/index.html` (`https://wind-map.cloud.run/`); the test fails if a second copy appears.

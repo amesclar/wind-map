@@ -85,8 +85,12 @@ def test_the_preview_image_is_a_1200x630_png_under_the_messenger_limit():
     assert len(image) < PREVIEW_LIMIT_BYTES
 
 
-def test_pages_publishes_only_the_share_directory():
+def test_pages_publishes_only_the_share_directory_under_its_own_path():
+    # Uploading share/ as the artifact root would serve the page at /wind-map/ while its own
+    # og:url and og:image name /share/, which is the defect this guard exists for.
     workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
 
-    assert "path: share" in workflow
+    assert "cp -r share _site/share" in workflow
+    assert "path: _site" in workflow
+    assert "path: share" not in workflow
     assert "deploy-pages" in workflow
