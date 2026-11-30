@@ -2,12 +2,13 @@
    `dark` colours from the old tailwind.config.js, so `bg-dark-900` and friends keep working. */
 @import "tailwindcss";
 
-/* The app is one screen, never a scrolling document (SCRUM-389, SCRUM-391). iOS scrolls the window
-   when a field takes focus even with `overflow: hidden` on the body, and a viewport-sized shell is
-   taller than the visible page while the browser's bars are shown, which left the navbar above the
-   top edge after the feedback form closed. Hide the overflow on the root element, and pin the shell
-   to the viewport instead of sizing it: a fixed shell cannot be moved by the document scrolling, so
-   the navbar stays put whatever the browser does with the page underneath. */
+/* The app is one screen, never a scrolling document (SCRUM-389, SCRUM-391, SCRUM-393). iOS scrolls
+   the window when a field takes focus even with `overflow: hidden` on the body, and it also leaves
+   the *visual* viewport scrolled inside the layout viewport once the keyboard closes; `position:
+   fixed` is resolved against the layout viewport, which left the navbar above the top edge after
+   the feedback form closed. The shell is therefore fixed to the visible window, whose offset and
+   height `useVisualViewport` publishes as `--vv-top` / `--vv-height` (100dvh from the top where
+   there is no visual viewport), so the navbar stays put whatever the browser does underneath. */
 html,
 body,
 #root {
@@ -25,7 +26,10 @@ body {
 
 .app-shell {
   position: fixed;
-  inset: 0;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100dvh);
   -webkit-user-select: none;
   user-select: none;
   overflow: hidden;

@@ -84,6 +84,7 @@ export interface MockMap {
   off: ReturnType<typeof vi.fn>;
   once: ReturnType<typeof vi.fn>;
   flyTo: ReturnType<typeof vi.fn>;
+  invalidateSize: ReturnType<typeof vi.fn>;
   remove: ReturnType<typeof vi.fn>;
 }
 
@@ -200,6 +201,7 @@ function makeMap(container?: HTMLElement): MockMap {
     map.fire('zoomend');
     return map;
   });
+  map.invalidateSize = vi.fn();
   map.remove = vi.fn();
   mapInstances.push(map);
   return map;

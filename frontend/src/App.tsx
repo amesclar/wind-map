@@ -15,6 +15,7 @@ import { type Selection, useAllWeather } from './hooks/useForecast';
 import { useDataRefresh } from './hooks/useDataRefresh';
 import { useMapExport } from './hooks/useMapExport';
 import { useModelAvailability } from './hooks/useModelAvailability';
+import { useVisualViewport } from './hooks/useVisualViewport';
 import { Navbar } from './components/Navbar';
 import { MapView } from './components/MapView';
 import { ForecastTimeSelector } from './components/ForecastTimeSelector';
@@ -35,6 +36,8 @@ type FocusPoint = { latitude: number; longitude: number };
 const REFRESH_TIMEOUT_MS = 20_000;
 
 export const App: React.FC = () => {
+  // The shell fills the visible window, not the layout viewport (SCRUM-393).
+  useVisualViewport();
   const [models, setModels] = useState<WeatherModelInfo[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>(DEFAULT_MODEL);
   const { timezone, setTimezone } = useTimezone();
