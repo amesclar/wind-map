@@ -2,6 +2,29 @@
    `dark` colours from the old tailwind.config.js, so `bg-dark-900` and friends keep working. */
 @import "tailwindcss";
 
+/* The app is one screen, never a scrolling document (SCRUM-389). iOS Safari scrolls the window when
+   a field takes focus even with `overflow: hidden` on the body, and a 100vh shell is taller than the
+   visible viewport while the browser's bars are shown, which left the navbar scrolled out of sight
+   after the feedback form closed. Hide the overflow on the root element too, and size the shell in
+   dynamic viewport units so it always matches what is on screen. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
+  width: 100vw;
+  width: 100dvw;
+}
+
 @theme {
   --color-dark-900: #0d1117;
   --color-dark-800: #161b22;

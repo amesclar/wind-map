@@ -18,6 +18,15 @@ const TYPE_OPTIONS: { value: FeedbackType; label: string }[] = [
 
 const EMAIL_PATTERN = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
 
+/**
+ * iOS Safari scrolls the whole window to keep a focused field above the keyboard, and with the app
+ * shell filling the screen that scroll hides the navbar once the dialog is gone (SCRUM-389). Put the
+ * window back where it was before the dialog opened.
+ */
+function resetWindowScroll(): void {
+  if (typeof window !== 'undefined') window.scrollTo(0, 0);
+}
+
 interface FeedbackModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -78,7 +87,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      resetWindowScroll();
+      onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -103,6 +114,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
     setFailure(null);
     setIssueKey(null);
     setDragging(false);
+    resetWindowScroll();
     onClose();
   };
 

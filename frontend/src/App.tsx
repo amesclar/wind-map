@@ -286,7 +286,7 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-dark-900 text-gray-100 overflow-hidden font-sans">
+    <div className="flex flex-col app-shell bg-dark-900 text-gray-100 overflow-hidden font-sans">
       <Navbar
         models={models}
         selectedModel={selectedModel}

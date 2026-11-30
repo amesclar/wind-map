@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeedbackModal } from './FeedbackModal';
 import { ApiError, submitFeedback } from '../api/client';
 import { SHRINK_FAILED_MESSAGE, shrinkScreenshot } from '../utils/screenshotPaste';
@@ -47,6 +47,39 @@ describe('FeedbackModal (SCRUM-179)', () => {
     submit.mockReset();
     shrink.mockReset();
     shrink.mockImplementation(async (file: File) => file);
+  });
+
+  describe('keeping the top bar on a phone (SCRUM-389)', () => {
+    beforeEach(() => {
+      // jsdom has no scrollTo; replaced so every close path is observable and the suite stays quiet.
+      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('scrolls the window back to the top when the dialog closes', async () => {
+      // iOS scrolls the window when a field takes focus; the offset outlives the dialog and hid
+      // the navbar.
+      submit.mockResolvedValue({ issue_key: 'SCRUM-900', issue_url: 'https://example.test/SCRUM-900' });
+      const { onClose } = renderModal();
+      fill();
+      send();
+      await waitFor(() => expect(screen.getByText(/SCRUM-900/)).toBeTruthy());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+      expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it('does the same when Escape closes it', () => {
+      const { onClose } = renderModal();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+      expect(onClose).toHaveBeenCalled();
+    });
   });
 
   it('renders nothing when closed', () => {
