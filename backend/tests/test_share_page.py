@@ -71,6 +71,17 @@ def test_the_page_carries_the_preview_tags_messengers_read(page):
     assert page.meta["og:image:alt"]
 
 
+def test_the_page_does_not_repeat_the_card_or_claim_it_is_for_navigation():
+    html = (SHARE / "index.html").read_text(encoding="utf-8")
+
+    # The card is the message; a second visible title and lede above it was SCRUM-386.
+    assert html.count("<h1") == 1
+    assert 'class="visually-hidden"' in html
+    # The maps carry a Not for navigation notice everywhere else, so the page must say it too.
+    assert "Not for navigation" in html
+    assert "navigate by" not in html.lower()
+
+
 def test_the_app_link_lives_in_one_place(page):
     assert page.links.count(APP_URL) == 1
     assert page.scripts == 0
