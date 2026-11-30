@@ -5,7 +5,6 @@ import {
   ApiError,
   fetchAppConfig,
   fetchPointWeather,
-  fetchWeather,
   fetchWindGrid,
   parseQuotaExhausted,
   parseRateLimited,
@@ -241,13 +240,13 @@ describe('fetchPointWeather', () => {
 
 describe('API client errors and search (SCRUM-92)', () => {
   it('throws an ApiError carrying the HTTP status', async () => {
-    server.use(http.get('*/api/weather', () => HttpResponse.json({ detail: 'not found' }, { status: 404 })));
+    server.use(http.get('*/api/weather/point', () => HttpResponse.json({ detail: 'not found' }, { status: 404 })));
 
-    const err = await fetchWeather(9999).catch((e) => e);
+    const err = await fetchPointWeather(48.29, -122.6).catch((e) => e);
 
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(404);
-    expect(err.message).toBe('Failed to load weather data');
+    expect(err.message).toBe('Failed to fetch point weather');
   });
 
   it('searchGeocode returns [] without a request for short queries', async () => {

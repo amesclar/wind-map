@@ -215,7 +215,6 @@ def feedback_enabled() -> bool:
 from backend.app.limits import (  # noqa: E402,F401
     COORD_CACHE_PRECISION,
     CURRENT_HORIZON_HOURS,
-    DUPLICATE_LOCATION_RADIUS_DEG,
     GRID_MAX_DIM,
     GRID_REQUEST_MAX_POINTS,
     WAVES_HORIZON_HOURS,
