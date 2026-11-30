@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  MAP_KEY_COLLAPSE_PX,
   MAP_KEY_GLYPH_PX,
   MAP_KEY_ORIENTATION,
   MAP_KEY_WIND_COLOR,
@@ -211,5 +212,84 @@ describe('MapLegend (SCRUM-263)', () => {
     render(<MapLegend speedUnit="knots" unitSystem="metric" currents waves />);
 
     expect(screen.getByTestId('map-legend').className).toContain('pointer-events-none');
+  });
+});
+
+describe('MapLegend on small screens (SCRUM-381)', () => {
+  const setWidth = (width: number) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+    window.dispatchEvent(new Event('resize'));
+  };
+
+  beforeEach(() => setWidth(1200));
+  afterEach(() => setWidth(1200));
+
+  it('collapses to a 44 px button below the breakpoint, with no card until it is opened', () => {
+    setWidth(MAP_KEY_COLLAPSE_PX - 1);
+    render(<MapLegend speedUnit="knots" unitSystem="metric" currents waves />);
+
+    expect(screen.queryByTestId('map-legend')).toBeNull();
+    const toggle = screen.getByTestId('map-legend-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe('map-key-panel');
+    // The key sits on the map surface, so the button has to take the tap itself.
+    expect(toggle.className).toContain('pointer-events-auto');
+    expect(toggle.className).toContain('h-11');
+    expect(toggle.textContent).toContain('Map key');
+  });
+
+  it('opens the same rows from the button, keeping every test id the map tests use', () => {
+    setWidth(375);
+    render(<MapLegend speedUnit="knots" unitSystem="metric" currents waves />);
+    const toggle = screen.getByTestId('map-legend-toggle');
+
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('map-legend').id).toBe('map-key-panel');
+    expect(screen.getByTestId('map-legend-wind-15')).toBeTruthy();
+    expect(screen.getByTestId('map-legend-currents')).toBeTruthy();
+    expect(screen.getByTestId('map-legend-waves')).toBeTruthy();
+    expect(screen.getByTestId('map-legend').className).toContain('top-16');
+
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('map-legend')).toBeNull();
+  });
+
+  it('closes on Escape and on a tap outside the key', () => {
+    setWidth(375);
+    render(<MapLegend speedUnit="knots" unitSystem="metric" />);
+    const toggle = screen.getByTestId('map-legend-toggle');
+
+    fireEvent.click(toggle);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('map-legend')).toBeNull();
+
+    fireEvent.click(toggle);
+    fireEvent.pointerDown(screen.getByTestId('map-legend'));
+    expect(screen.getByTestId('map-legend')).toBeTruthy();
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('map-legend')).toBeNull();
+  });
+
+  it('stays the open card at desktop width and never shows the button', () => {
+    setWidth(MAP_KEY_COLLAPSE_PX);
+    render(<MapLegend speedUnit="knots" unitSystem="metric" currents />);
+
+    expect(screen.queryByTestId('map-legend-toggle')).toBeNull();
+    expect(screen.getByTestId('map-legend').className).toContain('top-3');
+    expect(screen.getByTestId('map-legend').textContent).toContain('Currents (kt)');
+  });
+
+  it('expands again when the window grows past the breakpoint', () => {
+    setWidth(375);
+    render(<MapLegend speedUnit="knots" unitSystem="metric" />);
+    expect(screen.queryByTestId('map-legend')).toBeNull();
+
+    act(() => setWidth(1200));
+
+    expect(screen.getByTestId('map-legend')).toBeTruthy();
+    expect(screen.queryByTestId('map-legend-toggle')).toBeNull();
   });
 });
