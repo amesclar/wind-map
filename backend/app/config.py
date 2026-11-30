@@ -72,11 +72,13 @@ APP_PASSWORD = os.getenv("APP_PASSWORD", "").strip()
 LITESTREAM_BUCKET = os.getenv("LITESTREAM_BUCKET", "").strip()
 
 # Per-client limits for the endpoints that go upstream (SCRUM-351). Tokens are spent on upstream
-# calls, so a cache hit is free; 60 a minute with a burst of 20 leaves a pan or a forecast-hour
-# step well inside the budget while stopping a loop. Set RATE_LIMIT_ENABLED=0 to switch it off.
+# calls, so a cache hit is free; 120 a minute with a burst of 40 leaves a pan or a forecast-hour
+# step well inside the budget while stopping a loop. Sized per address rather than per person
+# (SCRUM-298), because a demo room on one Wi-Fi, or phones behind carrier NAT, share one address
+# and the SQLite cache absorbs most of what they ask for. Set RATE_LIMIT_ENABLED=0 to switch it off.
 RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "1") != "0"
-RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
-RATE_LIMIT_BURST = int(os.getenv("RATE_LIMIT_BURST", "20"))
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "120"))
+RATE_LIMIT_BURST = int(os.getenv("RATE_LIMIT_BURST", "40"))
 
 # Default seeded location
 DEFAULT_LOCATION = {
@@ -190,7 +192,19 @@ def _positive_int(name: str, default: int) -> int:
     return value if value > 0 else default
 
 
-FEEDBACK_MAX_PER_HOUR = _positive_int("FEEDBACK_MAX_PER_HOUR", 5)  # per client IP
+def _non_negative_int(name: str, default: int) -> int:
+    """A count from the environment, where zero is meaningful (SCRUM-298)."""
+    try:
+        value = int(os.getenv(name, ""))
+    except ValueError:
+        return default
+    return value if value >= 0 else default
+
+
+# Per address, so a demo room on one Wi-Fi or phones behind carrier NAT are not throttled out of
+# the feature they came to try (SCRUM-298); the global cap keeps a single address from filling
+# Jira.
+FEEDBACK_MAX_PER_HOUR = _positive_int("FEEDBACK_MAX_PER_HOUR", 10)  # per client IP
 FEEDBACK_GLOBAL_MAX_PER_HOUR = FEEDBACK_MAX_PER_HOUR * 4  # all clients together
 
 
@@ -201,8 +215,19 @@ def _ip_set(name: str) -> frozenset[str]:
 
 # Proxies whose `X-Forwarded-For` may be believed (SCRUM-270). Empty by default on purpose: the
 # header is client-supplied, so believing it without knowing the proxy would let a caller pick its
-# own rate-limit bucket. Behind Cloud Run, set it to the proxy addresses the platform uses.
+# own rate-limit bucket. A listed peer counts as one trusted hop; prefer TRUSTED_PROXY_HOPS below.
 TRUSTED_PROXY_IPS = _ip_set("TRUSTED_PROXY_IPS")
+
+# How many proxies in front of this service append to `X-Forwarded-For` (SCRUM-298). Each proxy adds
+# the address it saw at the end, so the client is the entry this many from the right; enumerating
+# Cloud Run's front-end ranges is not practical, and the container is only reachable through them.
+# Set 1 on Cloud Run. 0 ignores the header unless the peer is named in TRUSTED_PROXY_IPS.
+TRUSTED_PROXY_HOPS = _non_negative_int("TRUSTED_PROXY_HOPS", 0)
+
+# Basic Auth throttle (SCRUM-282): failures before the cooldown, and how long it lasts. Settings so a
+# demo room can widen them without a code change (SCRUM-298); the defaults protect as before.
+AUTH_FAILURE_LIMIT = _positive_int("AUTH_FAILURE_LIMIT", 5)
+AUTH_COOLDOWN_SECONDS = _positive_int("AUTH_COOLDOWN_SECONDS", 60)
 
 
 def feedback_enabled() -> bool:

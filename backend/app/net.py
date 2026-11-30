@@ -1,9 +1,14 @@
-"""The client address a request really came from (SCRUM-270).
+"""The client address a request really came from (SCRUM-270, SCRUM-298).
 
 Behind the Cloud Run proxy every request arrives from the same peer, so `request.client.host` is
 one address for every browser and any per-IP limit becomes a single shared bucket. `X-Forwarded-For`
 names the real client, but it is a client-supplied header: trusting it unconditionally would let
 anyone pick their own bucket by sending a different value.
+
+Each proxy appends the address it saw to the end of the list, and Cloud Run appends the real client
+last, so the trustworthy entry is counted from the right: everything in front of it is whatever the
+caller chose to send and may be forged. Reading the left-most entry instead (`split(",")[0]`, what
+this module did before SCRUM-298) would hand the caller its own bucket.
 """
 
 import ipaddress
@@ -25,17 +30,26 @@ def _valid(address: str) -> bool:
 def client_ip(request: Request) -> str:
     """The address to key in-memory limits on.
 
-    `X-Forwarded-For` is honoured only when the peer is a configured trusted proxy
-    (`TRUSTED_PROXY_IPS`, empty by default), and only its first hop. A malformed header falls back
-    to the peer address rather than raising or trusting the rest of the chain.
+    `X-Forwarded-For` is read from the right when a proxy is declared: `TRUSTED_PROXY_HOPS` names how
+    many proxies append to the header (1 behind Cloud Run), and the entry that many from the end is
+    the client the outermost one saw. A peer listed in `TRUSTED_PROXY_IPS` counts as that single
+    proxy; with neither set the header is ignored and the peer address is used. A chain shorter than
+    the declared hops, or a chosen entry that is not an IP, falls back to the peer rather than
+    trusting anything the caller wrote.
     """
     peer = request.client.host if request.client else ""
     if not peer:
         return "unknown"
-    if peer not in config.TRUSTED_PROXY_IPS:
+    hops = config.TRUSTED_PROXY_HOPS
+    if hops <= 0:
+        if peer not in config.TRUSTED_PROXY_IPS:
+            return peer
+        hops = 1
+    entries = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",")]
+    index = len(entries) - hops
+    if index < 0:
         return peer
-    forwarded = request.headers.get("x-forwarded-for", "")
-    first = forwarded.split(",")[0].strip()
-    if not first or not _valid(first):
+    candidate = entries[index]
+    if not _valid(candidate):
         return peer
-    return first
+    return candidate

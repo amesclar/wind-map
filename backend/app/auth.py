@@ -28,9 +28,10 @@ USERNAME = "wind"
 # Failed attempts are slowed down (SCRUM-282): the comparison is constant-time and nothing is
 # logged about the attempt itself, but a public URL could otherwise be guessed at whatever rate the
 # network allows. The counter lives in this process, which is enough for the single-instance
-# deployment; a second instance would simply keep its own count.
-FAILURE_LIMIT = 5
-COOLDOWN_SECONDS = 60
+# deployment; a second instance would simply keep its own count. Both numbers are settings
+# (SCRUM-298) so a demo room can widen them without a code change.
+FAILURE_LIMIT = config.AUTH_FAILURE_LIMIT
+COOLDOWN_SECONDS = config.AUTH_COOLDOWN_SECONDS
 
 # client address -> (consecutive failures, monotonic time of the last one)
 _FAILURES: dict[str, tuple[int, float]] = {}
