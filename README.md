@@ -95,6 +95,7 @@ wind-map/
     │   │                        # guard, abort, silent failure), useWaveGrid.ts, useMapExport.ts (capture &
     │   │                        # ranges), useBaseLayers.ts (bases, chart, seamarks & depth), useDataRefresh.ts,
     │   │                        # useModelAvailability.ts, useFeedbackAttachments.ts (the feedback drop zone),
+    │   │                        # useBodyScrollLock.ts (pins the page while a dialog is open),
     │   │                        # useLocalStorageState.ts, useLatest.ts
     │   ├── api/                 # Typed API client (one request() helper, ApiError, quota parsing)
     │   ├── utils/               # units.ts (display formatting), forecastWindow.ts (selector maths),
