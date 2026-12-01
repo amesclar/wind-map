@@ -166,8 +166,12 @@ cd frontend && npm run e2e:ui     # interactive runner while writing a spec
 
 - `frontend/playwright.config.ts` starts `frontend/e2e/serve_app.py` through `e2e/serve_app.sh`
   (which prefers the project's `.venv`). The script serves `frontend/dist` and the real API with
-  uvicorn, on a throwaway SQLite database, with Open-Meteo replaced by an in-process stub whose
-  hourly values rise with the hour so the redraw is observable. Nothing reaches the network.
+  uvicorn, on a throwaway SQLite database, with Open-Meteo replaced by an in-process stub
+  (`e2e/open_meteo_stub.py`) whose hourly values rise with the hour so the redraw is observable.
+  Its window follows the request rather than the clock: a forecast-hour grid request gets the UTC
+  days it names, and everything else rolls forward from the current hour, so the suite passes at
+  any time of day instead of running out of hours after 23:00 UTC (SCRUM-397). Nothing reaches the
+  network.
 - Specs live beside it: `map.spec.ts` (barbs, colour legend, forecast-hour redraw), `export.spec.ts`
   (PNG download and name, OpenStreetMap range restriction, Google Satellite disabled),
   `quota.spec.ts` (the 503 warning and its dismissal).
