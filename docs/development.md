@@ -187,10 +187,10 @@ GitHub Actions runs these on every pull request to `develop` or `master` and on 
 | :--- | :--- | :--- |
 | Ruff | Python lint, including security and `UP` pyupgrade rules, and formatting (`ruff.toml`) | `ruff check . && ruff format --check .` |
 | pytest coverage | Backend tests; fails below the threshold in `.coveragerc` | `pytest --cov` |
-| pip-audit | Known vulnerabilities in `requirements.txt` | `pip-audit -r requirements.txt` |
+| pip-audit | Known vulnerabilities in `requirements.txt`, and in `requirements-dev.txt` for the test and lint tooling (SCRUM-419) | `pip-audit -r requirements.txt && pip-audit -r requirements-dev.txt` |
 | ESLint, `tsc` | Frontend lint and type-check | `cd frontend && npm run lint && npm run typecheck` |
 | Vitest coverage | Frontend tests; fails below the thresholds in `frontend/vitest.config.ts` | `cd frontend && npm run test:coverage` |
-| `npm audit` | Fails on high or critical advisories in production dependencies; the full audit is informational | `cd frontend && npm audit --omit=dev` |
+| `npm audit` | Fails on high or critical advisories in every dependency, dev tooling included (SCRUM-419) | `cd frontend && npm audit --audit-level=high` |
 | Docker build, smoke test, Trivy | Builds the image, checks `/api/health`, fails on fixable HIGH or CRITICAL vulnerabilities | `docker build -t wind-map:ci .` |
 | CodeQL | Static analysis for Python and JavaScript/TypeScript (also weekly) | runs on GitHub |
 | Dependabot | Weekly update PRs for pip, npm, Docker and GitHub Actions (target `develop`) | runs on GitHub |
