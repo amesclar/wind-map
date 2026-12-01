@@ -170,32 +170,18 @@ def _points_from(
     cached: dict[tuple[float, float], Value],
     hour: str,
 ) -> list[CurrentPoint]:
-    """One point per model cell with data, in request order (SCRUM-238).
-
-    Points without a current are dropped. Several requested points can snap to the same cell,
-    especially at high zoom, so each cell is returned once and carries its own coordinates: the
-    chevron sits on water and its pop-up names the true source of the value.
-    """
-    result: list[CurrentPoint] = []
-    seen: set[tuple[float, float]] = set()
-    for lat, lon in points:
-        value = cached.get(coord_key(lat, lon))
-        if value is None:
-            continue
-        cell = (round(value.latitude, 6), round(value.longitude, 6))
-        if cell in seen:
-            continue
-        seen.add(cell)
-        result.append(
-            CurrentPoint(
-                latitude=value.latitude,
-                longitude=value.longitude,
-                velocity_knots=value.velocity_knots,
-                direction_deg=value.direction_deg,
-                time=None if hour == "current" else hour,
-            )
-        )
-    return result
+    """One point per model cell with data, in request order (SCRUM-238); the dedup is shared."""
+    return marine_grid.points_from_cells(
+        points,
+        cached,
+        lambda value: CurrentPoint(
+            latitude=value.latitude,
+            longitude=value.longitude,
+            velocity_knots=value.velocity_knots,
+            direction_deg=value.direction_deg,
+            time=None if hour == "current" else hour,
+        ),
+    )
 
 
 def _cell_of(value: CurrentValue) -> tuple[float, float]:
