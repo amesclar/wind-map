@@ -55,25 +55,29 @@ describe('useVisualViewport (SCRUM-393)', () => {
     expect(rootStyle().getPropertyValue('--vv-top')).toBe('54px');
   });
 
-  it('counts a scrolled page once instead of twice (SCRUM-404)', () => {
-    // SCRUM-403 reported offsetTop 321, pageTop 321 and scrollY 321, where the spec says pageTop
-    // is scrollY + offsetTop: the browser handed over the page scroll as the window's offset, and
-    // the shell was pushed down by the distance the document had already moved.
+  it('publishes the pan even when it equals the page scroll (SCRUM-407)', () => {
+    // iPadOS shrinks the layout viewport for the keyboard and scrolls the page by exactly that
+    // height to keep the focused field on screen, then reports the same number as the offset:
+    // SCRUM-406 had window 1002, scroll 61 and offsetTop 60.5, and SCRUM-403 741, 321 and 321.
+    // Fixed content is displaced by it, so the shell is placed at it. SCRUM-404 subtracted
+    // scrollY here, published 0, and left the navbar 61 px above the visible window.
     const viewport = new FakeVisualViewport();
     install(viewport);
     render(<Probe />);
-    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(321);
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(61);
 
-    viewport.offsetTop = 321;
+    viewport.offsetTop = 60.5;
     viewport.height = 651;
     viewport.dispatchEvent(new Event('scroll'));
-    expect(rootStyle().getPropertyValue('--vv-top')).toBe('0px');
+    expect(rootStyle().getPropertyValue('--vv-top')).toBe('60.5px');
     expect(rootStyle().getPropertyValue('--vv-height')).toBe('651px');
 
-    // A window that starts past the page's own top is still a pan the shell must follow.
-    viewport.offsetTop = 342;
-    viewport.dispatchEvent(new Event('scroll'));
-    expect(rootStyle().getPropertyValue('--vv-top')).toBe('21px');
+    // The keyboard closes: the pan goes and the shell returns to the top of the page.
+    viewport.offsetTop = 0;
+    viewport.height = 1062;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(rootStyle().getPropertyValue('--vv-top')).toBe('0px');
+    expect(rootStyle().getPropertyValue('--vv-height')).toBe('1062px');
   });
 
   it('falls back to the layout viewport when the reported window starts above it (SCRUM-396)', () => {
