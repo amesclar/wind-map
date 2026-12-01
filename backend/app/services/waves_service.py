@@ -190,33 +190,19 @@ def _points_from(
     cached: dict[tuple[float, float], Value],
     hour: str,
 ) -> list[WavePoint]:
-    """One point per model cell with data, in request order.
-
-    Points without waves are dropped. Several requested points can snap to the same water cell,
-    so each cell is returned once and carries its own coordinates: the arrow sits on water and
-    its pop-up names the true source of the value.
-    """
-    result: list[WavePoint] = []
-    seen: set[tuple[float, float]] = set()
-    for lat, lon in points:
-        value = cached.get(coord_key(lat, lon))
-        if value is None:
-            continue
-        cell = (round(value.latitude, 6), round(value.longitude, 6))
-        if cell in seen:
-            continue
-        seen.add(cell)
-        result.append(
-            WavePoint(
-                latitude=value.latitude,
-                longitude=value.longitude,
-                height_m=value.height_m,
-                direction_deg=value.direction_deg,
-                period_s=value.period_s,
-                time=None if hour == "current" else hour,
-            )
-        )
-    return result
+    """One point per water cell with data, in request order; the dedup is shared (SCRUM-416)."""
+    return marine_grid.points_from_cells(
+        points,
+        cached,
+        lambda value: WavePoint(
+            latitude=value.latitude,
+            longitude=value.longitude,
+            height_m=value.height_m,
+            direction_deg=value.direction_deg,
+            period_s=value.period_s,
+            time=None if hour == "current" else hour,
+        ),
+    )
 
 
 def _drop_snapped(

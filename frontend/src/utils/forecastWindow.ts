@@ -38,13 +38,6 @@ export function stepIndex(steps: string[], selected: string | null): number {
   return best;
 }
 
-/** Snap a 0..1 track position to a step index. */
-export function indexFromFraction(fraction: number, count: number): number {
-  if (count <= 1) return 0;
-  const clamped = Math.min(1, Math.max(0, fraction));
-  return Math.round(clamped * (count - 1));
-}
-
 const LABEL_FORMAT = (timezone: string) =>
   new Intl.DateTimeFormat('en-GB', {
     weekday: 'short',

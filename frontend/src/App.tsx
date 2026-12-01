@@ -145,6 +145,18 @@ export const App: React.FC = () => {
     weatherLoading: allWeather.loading,
   });
 
+  // Play on the forecast bar waits for the wind grid as well as the saved-location data, so a tick
+  // cannot outrun the frame before it (SCRUM-408). MapView reports the grid's in-flight state.
+  const [gridLoading, setGridLoading] = useState(false);
+  const reportGridLoading = mapExport.handleGridLoadingChange;
+  const handleGridLoadingChange = useCallback(
+    (loading: boolean) => {
+      setGridLoading(loading);
+      reportGridLoading(loading);
+    },
+    [reportGridLoading],
+  );
+
   const [isMapSettingsOpen, setIsMapSettingsOpen] = useState(false);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
@@ -344,7 +356,7 @@ export const App: React.FC = () => {
             onGridLoaded={mapExport.handleGridLoaded}
             onGridQuotaExhausted={handleGridQuotaExhausted}
             onGridRateLimited={handleGridRateLimited}
-            onGridLoadingChange={mapExport.handleGridLoadingChange}
+            onGridLoadingChange={handleGridLoadingChange}
             refreshSeq={refreshSeq}
             onOpenMapSettings={() => setIsMapSettingsOpen(true)}
           />
@@ -355,7 +367,7 @@ export const App: React.FC = () => {
           forecastTime={forecastTime}
           onChange={setForecastTime}
           timezone={timezone}
-          loading={allWeather.loading}
+          loading={allWeather.loading || gridLoading}
         />
       </main>
 

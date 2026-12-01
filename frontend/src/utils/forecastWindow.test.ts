@@ -7,7 +7,6 @@ import {
   formatHorizon,
   formatRunTime,
   formatStepLabel,
-  indexFromFraction,
   stepIndex,
 } from './forecastWindow';
 
@@ -35,15 +34,6 @@ describe('forecast window maths (SCRUM-127)', () => {
     expect(stepIndex(steps, '2026-11-23T15:40:00.000Z')).toBe(4);
     // Beyond the window: clamp to the end.
     expect(stepIndex(steps, '2026-11-25T00:00:00.000Z')).toBe(steps.length - 1);
-  });
-
-  it('snaps a track fraction to an index and clamps', () => {
-    expect(indexFromFraction(0, 7)).toBe(0);
-    expect(indexFromFraction(0.5, 7)).toBe(3);
-    expect(indexFromFraction(1, 7)).toBe(6);
-    expect(indexFromFraction(-2, 7)).toBe(0);
-    expect(indexFromFraction(2, 7)).toBe(6);
-    expect(indexFromFraction(0.5, 1)).toBe(0);
   });
 
   it('labels a step with the weekday, date, time and zone', () => {
