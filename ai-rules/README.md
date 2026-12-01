@@ -51,7 +51,7 @@ ai-rules/
 
    ```json
    {
-     "upstream": "https://github.com/<org>/ai-rules",
+     "upstream": "https://github.com/amesclar/ai-rules",
      "ref": "v0.1.0",
      "stack": "python-fastapi",
      "params": {
@@ -83,7 +83,7 @@ ai-rules/
    on: [pull_request, push]
    jobs:
      check:
-       uses: <org>/ai-rules/.github/workflows/rules-check.yml@v0.1.0
+       uses: amesclar/ai-rules/.github/workflows/rules-check.yml@v0.1.0
    ```
 
 5. Make `rules check` a required check on `develop` and `master`. That is the enforcement: the copy is
@@ -117,7 +117,7 @@ permission the version it vendored did not ship. Policy that protects the projec
     "rule": "tests",
     "text": "# Test rules\n\n- Every endpoint has a contract test.\n- Unit coverage stays above 90%.",
     "by": ".rules/group/api.md",
-    "approved": "https://github.com/<org>/ai-rules/issues/12",
+    "approved": "https://github.com/amesclar/ai-rules/issues/12",
     "base_sha": "<sha256 of .rules/core/02-tests.md when this was approved>"
   }
 ]

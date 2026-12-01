@@ -5,6 +5,9 @@
   `python-react` profile, `.rules/group/*.md` holds the development group's own rules and
   `.rules/local/*.md` the rules only this repository needs. Do not edit `.rules/core` or
   `.rules/stack.md`: `python scripts/rules.py check` fails when they differ from the pinned tag.
+- **The upstream is published (SCRUM-422).** https://github.com/amesclar/ai-rules is the one source of
+  the core and the profiles, and its `v*` tags are protected. `ai-rules/` in this tree is the snapshot
+  of what `v0.1.0` shipped; change a rule there, not here, and pin the new tag with `sync`.
 - **One generator, every target.** `python scripts/rules.py render` writes `AGENTS.md`, `GEMINI.md`,
   `.config/antigravity/instructions.md`, `.kiro/steering/00-project-rules.md` and `.freebuff/rules.md`
   from `rules.json`. A pytest test fails when one is stale, so a rule change never lands without them.

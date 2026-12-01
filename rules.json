@@ -1,6 +1,5 @@
 {
-  "upstream": "./ai-rules",
-  "note": "The upstream lives in ai-rules/ until it is published (SCRUM-422); this becomes the repository URL then.",
+  "upstream": "https://github.com/amesclar/ai-rules",
   "ref": "v0.1.0",
   "stack": "python-react",
   "params": {
