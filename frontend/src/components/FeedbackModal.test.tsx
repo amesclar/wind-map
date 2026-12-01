@@ -186,6 +186,9 @@ describe('FeedbackModal (SCRUM-179)', () => {
     expect(typeof payload.timezone).toBe('string');
     // No map is mounted in this render, so no zoom is claimed (SCRUM-320).
     expect(payload.map_zoom).toBeUndefined();
+    // The layout numbers travel with every report, so a device-specific shell bug explains itself
+    // (SCRUM-399).
+    expect(payload.viewport).toContain('win=');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalled();
   });

@@ -145,6 +145,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
         timezone: client.timezone,
         user_agent: client.user_agent,
         ...(mapZoom != null ? { map_zoom: mapZoom } : {}),
+        viewport: client.viewport,
         ...(attachments.length > 0 ? { files: attachments.map((item) => item.file) } : {}),
       });
       setIssueKey(result.issue_key);

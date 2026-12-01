@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { useVisualViewport } from './useVisualViewport';
+import { viewportReport } from '../utils/clientInfo';
 
 function Probe() {
   useVisualViewport();
@@ -89,6 +90,24 @@ describe('useVisualViewport (SCRUM-393)', () => {
     viewport.height = 601;
     window.dispatchEvent(new Event('pageshow'));
     expect(rootStyle().getPropertyValue('--vv-height')).toBe('601px');
+  });
+
+  it('notes an uncaught error for the next report (SCRUM-399)', () => {
+    // An exception here would leave the listeners above unregistered, so a report that says none
+    // happened is evidence the hook ran at all.
+    install(new FakeVisualViewport());
+    render(<Probe />);
+
+    window.dispatchEvent(new ErrorEvent('error', { message: 'boom from the app' }));
+    expect(viewportReport()).toContain('err=boom from the app');
+  });
+
+  it('records each event it follows, so a listener that never fired is visible', () => {
+    install(new FakeVisualViewport());
+    render(<Probe />);
+
+    (window.visualViewport as unknown as FakeVisualViewport).dispatchEvent(new Event('resize'));
+    expect(viewportReport()).toContain('last=resize:0,700:body');
   });
 
   it('stops following it once the app unmounts', () => {

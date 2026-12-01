@@ -10,6 +10,8 @@ export interface ClientInfo {
   map_zoom: number | null;
   timezone: string;
   user_agent: string;
+  /** The layout numbers behind a misplaced app shell (SCRUM-399). */
+  viewport: string;
 }
 
 /** Feedback truncates the agent to 200 characters; the version copy keeps the same limit. */
@@ -21,7 +23,119 @@ export function clientInfo(): ClientInfo {
     map_zoom: null,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
     user_agent: navigator.userAgent.slice(0, MAX_USER_AGENT_LENGTH),
+    viewport: viewportReport(),
   };
+}
+
+function round(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/** A visual viewport transition, as the report names it (SCRUM-399). */
+export type ViewportEvent = 'resize' | 'scroll' | 'window-resize' | 'orientationchange' | 'pageshow';
+
+/** What the visual viewport did since load: counters plus the numbers of the last event. */
+const viewportEvents = { resize: 0, scroll: 0, windowResize: 0, pageshow: 0 };
+let lastViewportEvent: string | null = null;
+let pageError: string | null = null;
+let pageRestored = false;
+
+/**
+ * Count one viewport transition with the numbers it carried (SCRUM-399).
+ *
+ * A device whose shell is misplaced either reported a bad pair of numbers or reported nothing at
+ * all — a listener that never fired cannot fix the layout, however good the CSS is. The report
+ * therefore carries the counters and the last event, which say which of the two happened.
+ */
+export function recordViewportEvent(kind: ViewportEvent, viewport: VisualViewport | null = window.visualViewport): void {
+  if (kind === 'resize') viewportEvents.resize += 1;
+  else if (kind === 'scroll') viewportEvents.scroll += 1;
+  else if (kind === 'pageshow') viewportEvents.pageshow += 1;
+  else viewportEvents.windowResize += 1;
+  const active = document.activeElement?.tagName.toLowerCase() ?? 'none';
+  lastViewportEvent = viewport
+    ? `${kind}:${round(viewport.offsetTop)},${round(viewport.height)}:${active}`
+    : `${kind}:none:${active}`;
+}
+
+/** Remember the last uncaught error, so a report can show whether the app broke (SCRUM-399). */
+export function notePageError(message: string): void {
+  pageError = (message || 'unknown').slice(0, 80);
+}
+
+/** Remember whether this page came back from the back/forward cache (SCRUM-399). */
+export function notePageRestore(persisted: boolean): void {
+  pageRestored = persisted;
+}
+
+/** A box's top and height in layout pixels, as `top,height`, or `-` when it is not on screen. */
+function box(selector: string): string {
+  const element = document.querySelector(selector);
+  if (!element) return '-';
+  const rect = element.getBoundingClientRect();
+  return `${round(rect.top)},${round(rect.height)}`;
+}
+
+/** What the browser makes of `100dvh` right now, measured rather than assumed. */
+function measuredDvh(): string {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:100dvh;visibility:hidden;pointer-events:none';
+  document.body.append(probe);
+  const height = probe.getBoundingClientRect().height;
+  probe.remove();
+  return `${round(height)}`;
+}
+
+/** True when the app is running as an installed web app rather than in a browser tab. */
+function isStandalone(): boolean {
+  const apple = navigator as Navigator & { standalone?: boolean };
+  // jsdom (and an old browser) may have no matchMedia at all.
+  const installed = typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches;
+  return installed || apple.standalone === true;
+}
+
+/**
+ * The layout numbers a misplaced app shell leaves behind (SCRUM-399).
+ *
+ * The iPad kept the navbar off screen in 0.14.12 and again in 0.14.13, and a screenshot cannot say
+ * which number lied: the visual viewport's offset or height, a displacement outside the shell's CSS,
+ * or a hook that never ran. The feedback ticket therefore carries all of it, in one bounded line:
+ * the visual viewport, the window against the browser's own outer height, the document's scroll,
+ * the shell's box and computed position, the navbar/main/selector boxes, the viewport event
+ * counters and their last event, a measured `100dvh`, the screen and display mode, the stylesheet
+ * in use, and the last uncaught error. Nothing here is typed by the user; it is its own field.
+ */
+export function viewportReport(): string {
+  const viewport = window.visualViewport;
+  const shell = document.querySelector('.app-shell');
+  const rect = shell ? shell.getBoundingClientRect() : null;
+  const shellStyle = shell ? getComputedStyle(shell) : null;
+  const root = getComputedStyle(document.documentElement);
+  const doc = document.documentElement;
+  const custom = (name: string) => root.getPropertyValue(name).trim() || '-';
+  const stylesheet = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]');
+  const orientation = window.screen.orientation;
+  const parts = [
+    viewport
+      ? `visual=${round(viewport.offsetTop)},${round(viewport.height)},${round(viewport.scale)},${round(viewport.pageTop)}`
+      : 'visual=none',
+    `win=${window.innerWidth}x${window.innerHeight}/${round(window.outerHeight)}`,
+    `scroll=${round(window.scrollY)},${round(window.scrollX)}`,
+    `doc=${doc.clientWidth}x${doc.clientHeight},${round(doc.scrollTop)},${round(document.body.scrollTop)}`,
+    `vars=${custom('--vv-top')},${custom('--vv-height')}`,
+    `shell=${rect ? `${round(rect.top)},${round(rect.height)}` : 'none'},${shellStyle?.position ?? '-'}/${shellStyle?.top ?? '-'}`,
+    `body=${document.body.style.position || 'auto'}/${document.body.style.top || '-'}`,
+    `boxes=h:${box('header')} m:${box('main')} s:${box('[data-testid="forecast-time-selector"]')}`,
+    `events=${viewportEvents.resize},${viewportEvents.scroll},${viewportEvents.windowResize},${viewportEvents.pageshow}`,
+    `last=${lastViewportEvent ?? '-'}`,
+    `dvh=${measuredDvh()}`,
+    `screen=${screen.width}x${screen.height}/${screen.availHeight},${orientation?.type ?? '-'},${round(orientation?.angle ?? 0)},${isStandalone()}`,
+    `css=${stylesheet?.href.split('/').pop() ?? '-'}`,
+    `err=${pageError ?? '-'}`,
+    `restored=${pageRestored}`,
+    `dpr=${round(window.devicePixelRatio)}`,
+  ];
+  return parts.join(' ');
 }
 
 /** The copyable block: app version, user timezone and the browser's user agent. */

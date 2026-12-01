@@ -5,6 +5,10 @@ import {
   buildVersionReport,
   clientInfo,
   copyText,
+  notePageError,
+  notePageRestore,
+  recordViewportEvent,
+  viewportReport,
 } from './clientInfo';
 
 const INFO = {
@@ -12,6 +16,7 @@ const INFO = {
   map_zoom: 11,
   timezone: 'America/Los_Angeles',
   user_agent: 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36',
+  viewport: 'visual=0,700,1,0',
 };
 
 afterEach(() => {
@@ -26,6 +31,9 @@ describe('client info (SCRUM-319)', () => {
     expect(info.map_zoom).toBeNull();
     expect(info.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone ?? '');
     expect(info.user_agent).toBe(navigator.userAgent.slice(0, MAX_USER_AGENT_LENGTH));
+    // jsdom has no visual viewport, so the line still names the window and the shell (SCRUM-399).
+    expect(info.viewport).toContain('visual=none');
+    expect(info.viewport).toContain('win=');
   });
 
   it('writes the version, zoom, timezone and browser as one pastable block', () => {
@@ -47,6 +55,59 @@ describe('client info (SCRUM-319)', () => {
     expect(report).toContain('Map zoom: unknown');
     expect(report).toContain('Timezone: unknown');
     expect(report).toContain('Browser: unknown');
+  });
+});
+
+describe('viewport report (SCRUM-399)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+    document.documentElement.removeAttribute('style');
+  });
+
+  it('names the numbers a misplaced shell leaves behind in one bounded line', () => {
+    vi.stubGlobal('visualViewport', { offsetTop: -56, height: 941, scale: 1, pageTop: 0 });
+    const shell = document.createElement('div');
+    shell.className = 'app-shell';
+    const header = document.createElement('header');
+    const main = document.createElement('main');
+    const selector = document.createElement('div');
+    selector.dataset.testid = 'forecast-time-selector';
+    document.body.append(shell, header, main, selector);
+    document.documentElement.style.setProperty('--vv-top', '-56px');
+    document.documentElement.style.setProperty('--vv-height', '941px');
+
+    const report = viewportReport();
+    expect(report).toContain('visual=-56,941,1,0');
+    expect(report).toContain(`win=${window.innerWidth}x${window.innerHeight}`);
+    expect(report).toContain('vars=-56px,941px');
+    expect(report).toMatch(/shell=-?\d/);
+    expect(report).toContain('dpr=');
+    // The chrome's own boxes, so a displaced navbar is not confused with a displaced shell.
+    expect(report).toMatch(/boxes=h:-?\d+,-?\d+ m:-?\d+,-?\d+ s:-?\d+,-?\d+/);
+    // What the browser makes of 100dvh, measured rather than assumed.
+    expect(report).toMatch(/dvh=\d/);
+    expect(report).toMatch(/screen=\d+x\d+\/\d+,/);
+    expect(report).toContain('css=');
+    expect(report).toContain('restored=');
+  });
+
+  it('keeps the last viewport event with its numbers and the focused element', () => {
+    vi.stubGlobal('visualViewport', { offsetTop: 56, height: 700, scale: 1, pageTop: 56 });
+    recordViewportEvent('scroll');
+    expect(viewportReport()).toContain('last=scroll:56,700:body');
+  });
+
+  it('carries the last uncaught error and whether the page was restored', () => {
+    notePageError('TypeError: boom at app.js:12');
+    notePageRestore(true);
+    const report = viewportReport();
+    expect(report).toContain('err=TypeError: boom');
+    expect(report).toContain('restored=true');
+  });
+
+  it('says the browser has no visual viewport instead of guessing one', () => {
+    expect(viewportReport()).toContain('visual=none');
   });
 });
 

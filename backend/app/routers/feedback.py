@@ -22,6 +22,7 @@ MAX_SUBJECT = 50
 MAX_COMMENTS = 1000
 MAX_EMAIL = 254
 MAX_USER_AGENT = 200
+MAX_VIEWPORT = 900
 # Text parts of a multipart body are tiny; the files carry the weight and get their own caps.
 MAX_FORM_FIELDS = 20
 MAX_FORM_PART_BYTES = 1024 * 1024
@@ -35,6 +36,7 @@ FEEDBACK_FIELDS = (
     "timezone",
     "user_agent",
     "map_zoom",
+    "viewport",
 )
 
 _TAGS = re.compile(r"<[^>]*>")
@@ -65,6 +67,9 @@ class FeedbackRequest(BaseModel):
     user_agent: str = Field("", max_length=1000)
     # The map zoom the report was made at, when the browser knew one (SCRUM-320).
     map_zoom: int | None = Field(None, ge=0, le=30)
+    # Layout numbers behind a misplaced app shell on a device (SCRUM-399); informational, and its
+    # own field: the caps on what the user typed (subject, comments) are unaffected by it.
+    viewport: str = Field("", max_length=MAX_VIEWPORT)
 
     @field_validator("subject", mode="before")
     @classmethod
@@ -89,7 +94,7 @@ class FeedbackRequest(BaseModel):
             raise ValueError("not a valid email address")
         return value
 
-    @field_validator("app_version", "timezone", "user_agent", mode="before")
+    @field_validator("app_version", "timezone", "user_agent", "viewport", mode="before")
     @classmethod
     def _breadcrumb(cls, value: object) -> object:
         return clean_text(value, single_line=True)
@@ -241,6 +246,7 @@ async def submit_feedback(request: Request):
         data.timezone,
         data.user_agent[:MAX_USER_AGENT],
         data.map_zoom,
+        data.viewport[:MAX_VIEWPORT],
     )
     try:
         issue = await jira_service.create_feedback_issue(data.subject, description, data.type)
