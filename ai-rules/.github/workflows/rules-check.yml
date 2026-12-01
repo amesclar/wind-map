@@ -6,7 +6,7 @@
 #   on: [pull_request, push]
 #   jobs:
 #     check:
-#       uses: <org>/ai-rules/.github/workflows/rules-check.yml@v0.1.0
+#       uses: amesclar/ai-rules/.github/workflows/rules-check.yml@v0.1.0
 #
 # Then make `rules check` a required check in that repository's branch protection. The copy is the
 # group's own, so this workflow enforces the group's `rules.json`, not the upstream's.

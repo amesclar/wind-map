@@ -8,7 +8,7 @@
 #     workflow_dispatch:
 #   jobs:
 #     update:
-#       uses: <org>/ai-rules/.github/workflows/rules-update.yml@v0.1.0
+#       uses: amesclar/ai-rules/.github/workflows/rules-update.yml@v0.1.0
 #
 # It opens `rules: update to vX.Y.Z` in that repository and nothing else: the copy is pulled, never
 # pushed. The pull request is the rule diff, so the group reviews it like any other change.

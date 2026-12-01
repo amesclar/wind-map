@@ -74,14 +74,14 @@ Every release also ships release notes in `release-notes/x-x-x.md` (dots replace
 
 ## AI coding rules
 
-The rules are layered under `.rules/`: the stack-neutral core vendored byte-identical from the shared `ai-rules` upstream at the tag `rules.json` pins, the `python-react` profile that supplies the gate commands, the development group's rules and the rules only this repository needs. `rules.json` is the state of the copy, and `ai-rules/` is the upstream itself, ready to publish so another group can copy it. `python scripts/rules.py render` writes every generated file, and none of them may be edited by hand: a pytest test fails when one is stale.
+The rules are layered under `.rules/`: the stack-neutral core vendored byte-identical from the shared `ai-rules` upstream at the tag `rules.json` pins, the `python-react` profile that supplies the gate commands, the development group's rules and the rules only this repository needs. `rules.json` is the state of the copy; the upstream is published at https://github.com/amesclar/ai-rules, and `sync` clones the tag that names. `ai-rules/` in this tree is the snapshot of what `v0.1.0` shipped, kept so the published text is readable beside the code: it is not edited here and another group copies the repository, not this directory. `python scripts/rules.py render` writes every generated file, and none of them may be edited by hand: a pytest test fails when one is stale.
 
 - **`AGENTS.md`** (Freebuff and Codebuff): the complete rule body. Freebuff reads up to 64,000 characters, so there is no byte budget and no second tier.
 - **`GEMINI.md` and `.config/antigravity/instructions.md`** (Antigravity): the same complete body.
 - **`.freebuff/rules.md`** (Freebuff): the same body plus the workflow inventory — the skills in `.agents/skills/` and the Kiro post-task hook.
 - **`.kiro/steering/00-project-rules.md`** (Kiro): the same body, because Kiro reads nothing outside `.kiro/steering/`.
 
-To change a rule, edit the layer it belongs to — `.rules/local/` for this repository — run `python scripts/rules.py render`, and commit the source change with the regenerated files. `python scripts/rules.py check` is the gate, and it also fails on a hand-edited vendored file, an override upstream did not open, a parameter below its floor and a stack with no profile. Pinning a new upstream tag is `python scripts/rules.py sync vX.Y.Z`; the copy, pin and override protocol is in `ai-rules/README.md`, and the step-by-step onboarding is `ai-rules/ONBOARDING.md`.
+To change a rule, edit the layer it belongs to — `.rules/local/` for this repository — run `python scripts/rules.py render`, and commit the source change with the regenerated files. `python scripts/rules.py check` is the gate, and it also fails on a hand-edited vendored file, an override upstream did not open, a parameter below its floor and a stack with no profile. Pinning a new upstream tag is `python scripts/rules.py sync vX.Y.Z`; the copy, pin and override protocol is that repository's `README.md`, and the step-by-step onboarding is its `ONBOARDING.md`.
 
 ---
 
