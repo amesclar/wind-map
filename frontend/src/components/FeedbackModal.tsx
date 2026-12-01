@@ -1,10 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { submitFeedback, ApiError } from '../api/client';
-import { clientInfo } from '../utils/clientInfo';
+import { clientInfo, noteDialogClosed } from '../utils/clientInfo';
 import type { FeedbackType } from '../types';
 import { useFeedbackAttachments } from '../hooks/useFeedbackAttachments';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useWindowScrollPin } from '../hooks/useWindowScrollPin';
 import { FeedbackAttachments } from './FeedbackAttachments';
 
 export const MAX_SUBJECT = 50;
@@ -83,6 +84,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
   const id = (name: string) => `${uid}-${name}`;
 
   useBodyScrollLock(isOpen);
+  // iOS scrolls the window itself to reveal a focused field, which the scroll lock cannot stop
+  // (SCRUM-404). Pin it while the form is open and for a moment after it closes, then record what
+  // the layout settled to, so the next report can describe the state after Done.
+  useWindowScrollPin(isOpen, noteDialogClosed);
 
   // Focus the first field on open and give focus back to the trigger on close.
   useEffect(() => {
@@ -123,6 +128,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
     setIssueKey(null);
     setDragging(false);
     resetWindowScroll();
+    noteDialogClosed();
     onClose();
   };
 
@@ -170,16 +176,28 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
   const inputClass =
     'w-full bg-dark-900 text-gray-100 text-sm border border-dark-600 rounded-lg px-3 py-2 focus:outline-hidden focus:border-sky-500';
   const labelClass = 'block text-xs font-medium text-gray-300 mb-1';
+  // Reveal a focused field inside the panel. Left to the browser, iOS scrolls the whole window to
+  // it, which is what hid the navbar (SCRUM-404); `nearest` scrolls the one scroll container here.
+  const revealField = (event: React.FocusEvent<HTMLDivElement>) => {
+    (event.target as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' });
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    // The overlay follows the visible window rather than the layout viewport, so the panel is never
+    // taller than what the keyboard leaves on screen — the height iOS scrolled the page to find.
+    <div
+      className="fixed inset-x-0 top-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-height, 100dvh)' }}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={id('title')}
         data-testid="feedback-modal"
         onPaste={handlePaste}
-        className="w-full max-w-md bg-dark-800 border border-dark-600 rounded-xl shadow-2xl overflow-hidden"
+        onFocus={revealField}
+        style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 2rem)' }}
+        className="w-full max-w-md bg-dark-800 border border-dark-600 rounded-xl shadow-2xl overflow-y-auto overscroll-contain"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-dark-600">
           <h2 id={id('title')} className="text-base font-semibold text-gray-100">

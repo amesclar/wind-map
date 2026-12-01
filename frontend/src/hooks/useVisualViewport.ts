@@ -31,7 +31,12 @@ export function useVisualViewport(): void {
         clear();
         return;
       }
-      root.style.setProperty('--vv-top', `${viewport.offsetTop}px`);
+      // On an iPad the offset can arrive as the page scroll itself (SCRUM-404): SCRUM-403's report
+      // had offsetTop 321, pageTop 321 and scrollY 321, where the spec says pageTop = scrollY +
+      // offsetTop. Applying that number moved the shell down by exactly the distance the document
+      // had scrolled, so it is counted once: the offset past the top of the page, never below it.
+      const offset = Math.max(0, viewport.offsetTop - window.scrollY);
+      root.style.setProperty('--vv-top', `${offset}px`);
       root.style.setProperty('--vv-height', `${viewport.height}px`);
     };
     // `resize` changes the visible height (keyboard, browser bars); `scroll` moves the window.
