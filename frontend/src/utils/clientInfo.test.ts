@@ -135,6 +135,18 @@ describe('viewport report (SCRUM-399)', () => {
       expect(closed.indexOf('shell=')).toBeLessThan(closed.indexOf('boxes='));
     });
 
+    it('survives a reload, because a lost navbar takes the feedback button with it (SCRUM-407)', () => {
+      // SCRUM-406 carried closed=- for exactly this reason: the bar was gone, so there was no way
+      // to open the dialog again and record the state that broke it.
+      noteDialogClosed();
+      expect(window.sessionStorage.getItem('windmap:closed-layout')).toContain('visual=');
+
+      // A fresh page view has no memory of the close, only what the browser kept.
+      resetDialogClosed();
+      window.sessionStorage.setItem('windmap:closed-layout', 'visual=60.5,651,1,60.5 scroll=61');
+      expect(viewportReport()).toContain('closed=visual=60.5,651,1,60.5 scroll=61');
+    });
+
     it('keeps the last close until another one replaces it', () => {
       noteDialogClosed();
       const first = viewportReport().slice(viewportReport().indexOf('closed='));
