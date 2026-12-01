@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useVisualViewport } from './useVisualViewport';
 import { viewportReport } from '../utils/clientInfo';
@@ -31,6 +31,7 @@ describe('useVisualViewport (SCRUM-393)', () => {
     if (original) Object.defineProperty(window, 'visualViewport', original);
     else delete (window as unknown as { visualViewport?: unknown }).visualViewport;
     document.documentElement.removeAttribute('style');
+    vi.restoreAllMocks();
   });
 
   it('publishes the visible window and follows it while the keyboard and bars move', () => {
@@ -52,6 +53,27 @@ describe('useVisualViewport (SCRUM-393)', () => {
     viewport.offsetTop = 54;
     viewport.dispatchEvent(new Event('scroll'));
     expect(rootStyle().getPropertyValue('--vv-top')).toBe('54px');
+  });
+
+  it('counts a scrolled page once instead of twice (SCRUM-404)', () => {
+    // SCRUM-403 reported offsetTop 321, pageTop 321 and scrollY 321, where the spec says pageTop
+    // is scrollY + offsetTop: the browser handed over the page scroll as the window's offset, and
+    // the shell was pushed down by the distance the document had already moved.
+    const viewport = new FakeVisualViewport();
+    install(viewport);
+    render(<Probe />);
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(321);
+
+    viewport.offsetTop = 321;
+    viewport.height = 651;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(rootStyle().getPropertyValue('--vv-top')).toBe('0px');
+    expect(rootStyle().getPropertyValue('--vv-height')).toBe('651px');
+
+    // A window that starts past the page's own top is still a pan the shell must follow.
+    viewport.offsetTop = 342;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(rootStyle().getPropertyValue('--vv-top')).toBe('21px');
   });
 
   it('falls back to the layout viewport when the reported window starts above it (SCRUM-396)', () => {

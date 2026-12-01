@@ -39,6 +39,7 @@ const viewportEvents = { resize: 0, scroll: 0, windowResize: 0, pageshow: 0 };
 let lastViewportEvent: string | null = null;
 let pageError: string | null = null;
 let pageRestored = false;
+let closedLayout: string | null = null;
 
 /**
  * Count one viewport transition with the numbers it carried (SCRUM-399).
@@ -94,18 +95,8 @@ function isStandalone(): boolean {
   return installed || apple.standalone === true;
 }
 
-/**
- * The layout numbers a misplaced app shell leaves behind (SCRUM-399).
- *
- * The iPad kept the navbar off screen in 0.14.12 and again in 0.14.13, and a screenshot cannot say
- * which number lied: the visual viewport's offset or height, a displacement outside the shell's CSS,
- * or a hook that never ran. The feedback ticket therefore carries all of it, in one bounded line:
- * the visual viewport, the window against the browser's own outer height, the document's scroll,
- * the shell's box and computed position, the navbar/main/selector boxes, the viewport event
- * counters and their last event, a measured `100dvh`, the screen and display mode, the stylesheet
- * in use, and the last uncaught error. Nothing here is typed by the user; it is its own field.
- */
-export function viewportReport(): string {
+/** Every layout number the report carries, in the order it is read. */
+function snapshot(): string[] {
   const viewport = window.visualViewport;
   const shell = document.querySelector('.app-shell');
   const rect = shell ? shell.getBoundingClientRect() : null;
@@ -135,7 +126,44 @@ export function viewportReport(): string {
     `restored=${pageRestored}`,
     `dpr=${round(window.devicePixelRatio)}`,
   ];
-  return parts.join(' ');
+  return parts;
+}
+
+/**
+ * The layout numbers a misplaced app shell leaves behind (SCRUM-399, SCRUM-404).
+ *
+ * The iPad kept the navbar off screen in 0.14.12 and again in 0.14.13, and a screenshot cannot say
+ * which number lied: the visual viewport's offset or height, a displacement outside the shell's CSS,
+ * or a hook that never ran. The feedback ticket therefore carries all of it, in one bounded line:
+ * the visual viewport, the window against the browser's own outer height, the document's scroll,
+ * the shell's box and computed position, the navbar/main/selector boxes, the viewport event
+ * counters and their last event, a measured `100dvh`, the screen and display mode, the stylesheet
+ * in use, and the last uncaught error. The line is written while the form is open, so it also
+ * carries `closed=` — the same handful of numbers as the dialog last went away (SCRUM-404).
+ * Nothing here is typed by the user; it is its own field.
+ */
+export function viewportReport(): string {
+  return `${snapshot().join(' ')} closed=${closedLayout ?? '-'}`;
+}
+
+/**
+ * Record the layout as the feedback dialog closes (SCRUM-404).
+ *
+ * The line above is written while the form is still open, so it describes the keyboard-up state;
+ * the screenshot on the ticket shows the state after Done, which no number described. Five values
+ * say whether the close path put the window back: the visible box, the scroll, the published
+ * variables, the shell and the navbar/main boxes. The pin records this once the layout stops
+ * moving, and again as the dialog closes, so a report filed straight afterwards still carries it.
+ */
+export function noteDialogClosed(): void {
+  const parts = snapshot();
+  const pick = (name: string) => parts.find((part) => part.startsWith(`${name}=`)) ?? `${name}=-`;
+  closedLayout = ['visual', 'scroll', 'vars', 'shell', 'boxes'].map(pick).join(' ');
+}
+
+/** Forget the recorded close, so a test starts where a page that never opened a dialog is. */
+export function resetDialogClosed(): void {
+  closedLayout = null;
 }
 
 /** The copyable block: app version, user timezone and the browser's user agent. */

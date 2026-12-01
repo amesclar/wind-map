@@ -89,6 +89,25 @@ describe('FeedbackModal (SCRUM-179)', () => {
       expect(onClose).toHaveBeenCalled();
     });
 
+    it('fits the panel to the visible window and keeps a focused field inside it (SCRUM-404)', () => {
+      // iOS scrolled the page to reveal the textarea because the panel was taller than the window
+      // the keyboard left; the panel is now capped to --vv-height and scrolls inside itself.
+      renderModal();
+      const dialog = screen.getByTestId('feedback-modal');
+      expect(dialog.style.maxHeight).toBe('calc(var(--vv-height, 100dvh) - 2rem)');
+      expect(dialog.className).toContain('overflow-y-auto');
+      // The overlay follows the visible window, not the layout viewport the keyboard shrinks.
+      expect((dialog.parentElement as HTMLElement).style.top).toBe('var(--vv-top, 0px)');
+      expect((dialog.parentElement as HTMLElement).style.height).toBe('var(--vv-height, 100dvh)');
+
+      // jsdom has no scrollIntoView: recording the call is the point.
+      const reveal = vi.fn();
+      const comments = screen.getByLabelText('Comments') as HTMLElement & { scrollIntoView: unknown };
+      comments.scrollIntoView = reveal;
+      fireEvent.focus(comments);
+      expect(reveal).toHaveBeenCalledWith({ block: 'nearest' });
+    });
+
     it('pins the page while the dialog is open so it cannot be scrolled underneath', () => {
       const { rerender } = render(<FeedbackModal isOpen onClose={vi.fn()} />);
       expect(document.body.style.position).toBe('fixed');
