@@ -159,6 +159,20 @@ def test_description_says_unknown_zoom_when_the_browser_sent_none(client, jira):
     assert "Map zoom: unknown" in jira.fields["description"]
 
 
+def test_description_carries_the_viewport_numbers(client, jira):
+    """A device that mislays the shell reports the numbers behind it (SCRUM-399)."""
+    post(client, viewport="visual=-56,941,1,0 window=834x1194 vars=-,-")
+    description = jira.fields["description"]
+    assert "Viewport: visual=-56,941,1,0 window=834x1194 vars=-,-" in description
+    # Last of the breadcrumbs, after the user agent.
+    assert description.index("User agent: ") < description.index("Viewport: ")
+
+
+def test_description_omits_the_viewport_when_the_browser_sent_none(client, jira):
+    post(client)
+    assert "Viewport:" not in jira.fields["description"]
+
+
 def test_multipart_carries_the_map_zoom(client, jira):
     assert post_files(client, [("a.png", PNG, "image/png")], map_zoom=14).status_code == 201
     assert "Map zoom: 14" in jira.fields["description"]

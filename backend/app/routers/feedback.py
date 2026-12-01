@@ -35,6 +35,7 @@ FEEDBACK_FIELDS = (
     "timezone",
     "user_agent",
     "map_zoom",
+    "viewport",
 )
 
 _TAGS = re.compile(r"<[^>]*>")
@@ -65,6 +66,8 @@ class FeedbackRequest(BaseModel):
     user_agent: str = Field("", max_length=1000)
     # The map zoom the report was made at, when the browser knew one (SCRUM-320).
     map_zoom: int | None = Field(None, ge=0, le=30)
+    # Layout numbers behind a misplaced app shell on a device (SCRUM-399); informational.
+    viewport: str = Field("", max_length=400)
 
     @field_validator("subject", mode="before")
     @classmethod
@@ -89,7 +92,7 @@ class FeedbackRequest(BaseModel):
             raise ValueError("not a valid email address")
         return value
 
-    @field_validator("app_version", "timezone", "user_agent", mode="before")
+    @field_validator("app_version", "timezone", "user_agent", "viewport", mode="before")
     @classmethod
     def _breadcrumb(cls, value: object) -> object:
         return clean_text(value, single_line=True)
@@ -241,6 +244,7 @@ async def submit_feedback(request: Request):
         data.timezone,
         data.user_agent[:MAX_USER_AGENT],
         data.map_zoom,
+        data.viewport,
     )
     try:
         issue = await jira_service.create_feedback_issue(data.subject, description, data.type)
