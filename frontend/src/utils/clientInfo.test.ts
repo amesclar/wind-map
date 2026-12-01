@@ -5,9 +5,11 @@ import {
   buildVersionReport,
   clientInfo,
   copyText,
+  noteDialogClosed,
   notePageError,
   notePageRestore,
   recordViewportEvent,
+  resetDialogClosed,
   viewportReport,
 } from './clientInfo';
 
@@ -108,6 +110,37 @@ describe('viewport report (SCRUM-399)', () => {
 
   it('says the browser has no visual viewport instead of guessing one', () => {
     expect(viewportReport()).toContain('visual=none');
+  });
+
+  describe('the layout the dialog left behind (SCRUM-404)', () => {
+    afterEach(() => resetDialogClosed());
+
+    it('says nothing has closed yet', () => {
+      expect(viewportReport()).toContain('closed=-');
+    });
+
+    it('carries the window, scroll, variables, shell and boxes the close settled to', () => {
+      // The report is written with the form open, so the state after Done had no numbers; five of
+      // them are enough to say whether the close put the window back.
+      noteDialogClosed();
+      const report = viewportReport();
+      const closed = report.slice(report.indexOf('closed=') + 'closed='.length);
+      expect(closed.startsWith('visual=')).toBe(true);
+      expect(closed).toContain('scroll=0,0');
+      expect(closed).toContain('vars=');
+      expect(closed).toContain('shell=');
+      expect(closed).toContain('boxes=h:');
+      // It reads as one line: the five keys, in the order the ticket reader expects them.
+      expect(closed.indexOf('visual=')).toBeLessThan(closed.indexOf('shell='));
+      expect(closed.indexOf('shell=')).toBeLessThan(closed.indexOf('boxes='));
+    });
+
+    it('keeps the last close until another one replaces it', () => {
+      noteDialogClosed();
+      const first = viewportReport().slice(viewportReport().indexOf('closed='));
+      noteDialogClosed();
+      expect(viewportReport().slice(viewportReport().indexOf('closed='))).toBe(first);
+    });
   });
 });
 

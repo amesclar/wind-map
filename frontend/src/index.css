@@ -9,8 +9,10 @@
    edge after the feedback form closed. The shell is therefore fixed to the visible window, whose
    offset and height `useVisualViewport` publishes as `--vv-top` / `--vv-height` (100dvh from the
    top where there is no visual viewport, or where the browser reports a window that starts above
-   the layout viewport and so cannot be trusted). The body is pinned as well: a document with no
-   scrollable overflow has nothing an iPad can leave scrolled under the shell. */
+   the layout viewport    and so cannot be trusted). The body is pinned and the overflow clipped as well. That is not
+   enough on its own: SCRUM-403's report showed iOS scrolled the web view by 321 px to reveal a
+   focused field anyway, so the feedback dialog also pins the window while it is open and keeps the
+   shell's offset measured from the page's own top (SCRUM-404). */
 html,
 body,
 #root {
@@ -18,7 +20,9 @@ body,
 }
 
 html {
+  /* `clip` has no scrollport at all; `hidden` is the fallback for engines without it. */
   overflow: hidden;
+  overflow: clip;
   overscroll-behavior: none;
 }
 
@@ -26,6 +30,7 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  overflow: clip;
 }
 
 .app-shell {
