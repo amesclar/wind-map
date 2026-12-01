@@ -15,7 +15,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
@@ -49,6 +49,39 @@ class MarineSpec:
 
 def _placeholders(count: int) -> str:
     return ",".join("?" for _ in range(count))
+
+
+class CellValue(Protocol):
+    """A parsed value that carries the model cell it belongs to (SCRUM-238)."""
+
+    latitude: float
+    longitude: float
+
+
+def points_from_cells[V: CellValue, T](
+    points: list[tuple[float, float]],
+    cached: dict[tuple[float, float], V | None],
+    build: Callable[[V], T],
+) -> list[T]:
+    """One result per model cell with data, in request order (SCRUM-238, SCRUM-416).
+
+    Points without a value are dropped. Several requested points can snap to the same model cell,
+    especially at high zoom, so each cell is returned once and carries its own coordinates: the
+    marker sits on water and its pop-up names the true source of the value. Both marine layers
+    share this rule instead of carrying a copy each.
+    """
+    result: list[T] = []
+    seen: set[tuple[float, float]] = set()
+    for lat, lon in points:
+        value = cached.get(coord_key(lat, lon))
+        if value is None:
+            continue
+        cell = (round(value.latitude, 6), round(value.longitude, 6))
+        if cell in seen:
+            continue
+        seen.add(cell)
+        result.append(build(value))
+    return result
 
 
 def read_points[V](
