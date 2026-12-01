@@ -1,0 +1,15 @@
+# One maintainer per participating development group (SCRUM-422).
+#
+# Replace every placeholder with a real team before the repository is used. Rules:
+#   - `core/` and `manifest.json` need two approvals from *different* groups, so list at least two teams.
+#   - a profile needs its own group plus one reviewer, because it changes what a gate command means.
+#   - the README may be changed by any maintainer.
+#
+# GitHub reads the last matching pattern, so the specific lines come after the catch-all.
+
+*                               @<org>/ai-rules-maintainers
+
+/core/                          @<org>/group-a @<org>/group-b @<org>/group-c
+/manifest.json                  @<org>/group-a @<org>/group-b @<org>/group-c
+/profiles/                      @<org>/ai-rules-maintainers
+/.github/                       @<org>/ai-rules-maintainers

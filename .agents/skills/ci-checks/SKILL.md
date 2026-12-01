@@ -25,7 +25,7 @@ npm run test:coverage   # thresholds in vitest.config.ts
 ```
 
 ## Conditional
-- Rules changed (`.kiro/steering/*.md`, `.agents/skills/*/SKILL.md`, `.kiro/hooks/*.json`): `python scripts/sync-ai-rules.py` (regenerates `AGENTS.md`, `GEMINI.md`, `.config/antigravity/instructions.md` and `.freebuff/rules.md`); commit all generated files.
+- Rules changed (`.rules/local/*.md`, `.rules/group/*.md`, `rules.json`, `.agents/skills/*/SKILL.md`, `.kiro/hooks/*.json`): `python scripts/rules.py render` (regenerates `AGENTS.md`, `GEMINI.md`, `.config/antigravity/instructions.md`, `.kiro/steering/00-project-rules.md` and `.freebuff/rules.md`); commit all generated files. `python scripts/rules.py check` must print `OK` — it also fails on a hand-edited vendored file, an override upstream did not open, a parameter below its floor and a stack with no profile.
 - Python dependencies changed: `pip-audit -r requirements.txt` and `pip-audit -r requirements-dev.txt` (edit `requirements*.in` and regenerate with `pip-compile`; never edit the `.txt` files by hand).
 - npm dependencies changed: `npm audit --audit-level=high`, over the whole tree: a high or critical advisory in dev tooling fails CI too (SCRUM-419).
 - Dockerfile or runtime changed: `docker build -t wind-map .` and check `curl -fsS http://localhost:5005/api/health` (see the `rebuild-container` skill).
