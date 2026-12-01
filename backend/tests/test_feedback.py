@@ -173,6 +173,13 @@ def test_description_omits_the_viewport_when_the_browser_sent_none(client, jira)
     assert "Viewport:" not in jira.fields["description"]
 
 
+def test_the_viewport_field_has_its_own_cap(client, jira):
+    """Machine-written diagnostics have their own 900 characters, apart from what the user typed."""
+    assert post(client, viewport="x" * 900).status_code == 201
+    assert len(jira.fields["description"]) > 900
+    assert post(client, viewport="x" * 901).status_code == 422
+
+
 def test_multipart_carries_the_map_zoom(client, jira):
     assert post_files(client, [("a.png", PNG, "image/png")], map_zoom=14).status_code == 201
     assert "Map zoom: 14" in jira.fields["description"]
