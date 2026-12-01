@@ -41,7 +41,6 @@ wind-map/
 │                                # docker-entrypoint.sh (Litestream restore, then the app)
 ├── .rules/                      # AI coding rules: vendored core, stack profile, group and local layers
 ├── rules.json                   # Pinned upstream tag, stack, parameters, targets and overrides
-├── ai-rules/                    # Snapshot of what the published upstream v0.1.0 shipped (SCRUM-422)
 ├── .kiro/steering/              # the generated Kiro copy of the rules
 ├── backend/
 │   ├── app/

@@ -142,26 +142,21 @@ def test_parameters_are_substituted_and_none_is_left_behind():
     assert "coverage at 97" in content or "`97`" in content
 
 
-def test_the_vendored_layers_are_the_upstream_files():
+def test_no_wind_map_value_reaches_the_vendored_upstream_text():
+    """A local value is a parameter upstream, never a literal (SCRUM-426)."""
     rules = _load()
-    config = rules.load_config(ROOT)
-    upstream = Path(config["upstream"])
-    if "://" in config["upstream"]:
-        return  # a published upstream is checked by the hash, not by a directory in this repository
-    for name in json.loads((ROOT / rules.MANIFEST_PATH).read_text(encoding="utf-8"))["core"]:
-        assert (ROOT / rules.CORE_DIR / name).read_bytes() == (upstream / "core" / name).read_bytes()
-    profile = json.loads((ROOT / rules.MANIFEST_PATH).read_text(encoding="utf-8"))["profile"]
-    assert profile, "the copy must vendor a stack profile"
-    assert (ROOT / rules.STACK_PATH).read_bytes() == (upstream / profile).read_bytes()
-
-
-def test_no_wind_map_value_reaches_the_upstream_core_or_profiles():
-    upstream = ROOT / "ai-rules"
     forbidden = ("SCRUM", "develop", "master", "5005", "CARTO", "wind-map", "fail_under")
-    for path in sorted(upstream.glob("core/*.md")) + sorted(upstream.glob("profiles/*.md")):
+    for path in sorted((ROOT / rules.CORE_DIR).glob("*.md")) + [ROOT / rules.STACK_PATH]:
         text = path.read_text(encoding="utf-8")
         leaked = [word for word in forbidden if re.search(rf"\b{re.escape(word)}\b", text)]
         assert leaked == [], f"{path.name} carries repository-specific words: {leaked}"
+
+
+def test_the_upstream_is_not_copied_into_this_tree():
+    """One source: the published repository, vendored at the tag it names (SCRUM-426)."""
+    rules = _load()
+    assert "://" in rules.load_config(ROOT)["upstream"], "the copy must pin the published upstream"
+    assert not (ROOT / "ai-rules").exists(), "ai-rules/ is a second source; it belongs upstream only"
 
 
 def test_freebuff_rules_keep_the_inventory_and_fit_the_limit():
