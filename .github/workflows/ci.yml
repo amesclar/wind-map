@@ -36,6 +36,8 @@ jobs:
         run: pytest --cov
       - name: Audit runtime dependencies
         run: pip-audit -r requirements.txt
+      - name: Audit development dependencies (SCRUM-419)
+        run: pip-audit -r requirements-dev.txt
 
   frontend:
     name: Frontend (eslint, tsc, vitest, coverage, npm audit)
@@ -58,11 +60,9 @@ jobs:
         run: npm run typecheck
       - name: Tests with coverage (thresholds in vitest.config.ts)
         run: npm run test:coverage
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
-      - name: Audit all dependencies (informational)
-        # Dev-only tooling advisories (build and test tools, never shipped) should not block merges.
-        continue-on-error: true
+      - name: Audit dependencies, dev tooling included (SCRUM-419)
+        # The whole tree, not just --omit=dev: a dev-only advisory is still a finding at review time, and
+        # letting it wait for Dependabot is how cross-spawn sat in the queue for a week (SCRUM-418).
         run: npm audit --audit-level=high
 
   e2e:
