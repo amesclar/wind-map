@@ -188,7 +188,7 @@ describe('FeedbackModal (SCRUM-179)', () => {
     expect(payload.map_zoom).toBeUndefined();
     // The layout numbers travel with every report, so a device-specific shell bug explains itself
     // (SCRUM-399).
-    expect(payload.viewport).toContain('window=');
+    expect(payload.viewport).toContain('win=');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalled();
   });

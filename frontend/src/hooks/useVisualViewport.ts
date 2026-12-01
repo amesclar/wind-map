@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { notePageError, notePageRestore, recordViewportEvent } from '../utils/clientInfo';
 
 /**
  * Pins the app to the visible area of the screen (SCRUM-393, SCRUM-396).
@@ -19,37 +20,70 @@ import { useEffect } from 'react';
  */
 export function useVisualViewport(): void {
   useEffect(() => {
-    const viewport = window.visualViewport;
-    // Browsers without a visual viewport (and jsdom) keep the CSS fallback: 100dvh from the top.
-    if (!viewport) return;
+    const viewport = window.visualViewport ?? null;
     const root = document.documentElement;
     const clear = () => {
       root.style.removeProperty('--vv-top');
       root.style.removeProperty('--vv-height');
     };
     const apply = () => {
-      if (viewport.offsetTop < 0 || viewport.height <= 0) {
+      if (!viewport || viewport.offsetTop < 0 || viewport.height <= 0) {
         clear();
         return;
       }
       root.style.setProperty('--vv-top', `${viewport.offsetTop}px`);
       root.style.setProperty('--vv-height', `${viewport.height}px`);
     };
-    apply();
     // `resize` changes the visible height (keyboard, browser bars); `scroll` moves the window.
-    viewport.addEventListener('resize', apply);
-    viewport.addEventListener('scroll', apply);
+    const onResize = () => {
+      recordViewportEvent('resize', viewport);
+      apply();
+    };
+    const onScroll = () => {
+      recordViewportEvent('scroll', viewport);
+      apply();
+    };
     // A toolbar animation or an orientation change does not always reach the visual viewport's
     // own events, so the shell would keep the previous window's box (SCRUM-396).
-    window.addEventListener('resize', apply);
-    window.addEventListener('orientationchange', apply);
-    window.addEventListener('pageshow', apply);
+    const onWindowResize = () => {
+      recordViewportEvent('window-resize', viewport);
+      apply();
+    };
+    const onOrientation = () => {
+      recordViewportEvent('orientationchange', viewport);
+      apply();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      notePageRestore(Boolean(event.persisted));
+      recordViewportEvent('pageshow', viewport);
+      apply();
+    };
+    // Whatever happens to the layout, a report should be able to say whether the app threw
+    // (SCRUM-399): an exception here would leave every listener above unregistered.
+    const onError = (event: ErrorEvent) => notePageError(event.message);
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason: unknown = event.reason;
+      notePageError(
+        reason instanceof Error ? `${reason.name}: ${reason.message}` : typeof reason === 'string' ? reason : 'unhandled rejection',
+      );
+    };
+
+    apply();
+    viewport?.addEventListener('resize', onResize);
+    viewport?.addEventListener('scroll', onScroll);
+    window.addEventListener('resize', onWindowResize);
+    window.addEventListener('orientationchange', onOrientation);
+    window.addEventListener('pageshow', onPageShow as EventListener);
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
     return () => {
-      viewport.removeEventListener('resize', apply);
-      viewport.removeEventListener('scroll', apply);
-      window.removeEventListener('resize', apply);
-      window.removeEventListener('orientationchange', apply);
-      window.removeEventListener('pageshow', apply);
+      viewport?.removeEventListener('resize', onResize);
+      viewport?.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onWindowResize);
+      window.removeEventListener('orientationchange', onOrientation);
+      window.removeEventListener('pageshow', onPageShow as EventListener);
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
       clear();
     };
   }, []);
