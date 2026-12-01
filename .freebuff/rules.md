@@ -345,7 +345,10 @@ current numbers and jobs.
   layers, the canvas capture behind PNG export and the base-map export restrictions — in
   `frontend/e2e/`, run by `cd frontend && npm run e2e` (Chromium only, network stubbed, throwaway
   database). Its CI job is non-blocking until it has a stable green history; make it required in branch
-  protection then, and remove the flag at the same time.
+  protection then, and remove the flag at the same time. A red E2E stops a merge by rule even
+  though branch protection cannot require it yet: the merge gate wants every check green, E2E
+  included, and the job writes its outcome, ticket and failing specs into the run summary, so a
+  failure is visible on an otherwise green run (SCRUM-425).
 - **Dev tooling is audited too (SCRUM-419):** a high or critical advisory in `requirements-dev.txt` or in
   the npm development tree fails CI rather than waiting for Dependabot.
 - **The rule files have their own test:** `backend/tests/test_ai_rules_sync.py` runs

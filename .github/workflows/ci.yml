@@ -72,8 +72,10 @@ jobs:
   e2e:
     name: E2E (Playwright, chromium)
     # Non-blocking while it proves itself (SCRUM-352): a flaky smoke run must not hold up a merge
-    # until the suite has a few weeks of green history, then this line goes and the job becomes
-    # required in branch protection.
+    # until the suite has a stable green history, then this line goes and the job becomes required
+    # in branch protection. The flag keeps a failure out of the run's conclusion, so the summary step
+    # below records the outcome for a reviewer (SCRUM-425); the merge rule still treats a red E2E as a
+    # stop, even though branch protection cannot.
     continue-on-error: true
     # Build, browser download, server start and six specs; the whole run takes about three minutes,
     # so twenty leaves room for a cold npm cache without a hung runner holding a queue slot.
@@ -100,10 +102,35 @@ jobs:
         run: npx playwright install --with-deps chromium
         working-directory: frontend
       - name: Run the smoke suite against the built app
+        id: e2e
         run: npm run e2e
         working-directory: frontend
         env:
           E2E_PYTHON: python
+      - name: Record the outcome in the job summary (SCRUM-425)
+        # `continue-on-error` keeps a failure out of the run's conclusion, so without this the only
+        # trace of a red E2E is an artifact that expires in a week. The summary is what a reviewer
+        # reads when the red tile cannot stop the merge, so it names the outcome, the ticket, the
+        # artifact and the specs that failed.
+        if: always()
+        run: |
+          {
+            echo "### E2E (Playwright, chromium): ${{ steps.e2e.outcome }}"
+            echo
+            echo "**Non-blocking** while SCRUM-352 is open, so this job cannot stop a merge by itself."
+            echo "It still stops a merge by rule: do not merge on a red E2E."
+            echo
+            echo "| | |"
+            echo "| :--- | :--- |"
+            echo "| Ticket | SCRUM-352 — the flag comes off after a stable green history |"
+            echo "| Artifact | \`playwright-artifacts\` — report, trace and screenshots, 7 days |"
+            echo "| Trace | \`cd frontend && npx playwright show-trace test-results/<spec>/trace.zip\` |"
+            if [ "${{ steps.e2e.outcome }}" != "success" ]; then
+              echo
+              echo "**Failing specs:**"
+              find frontend/test-results -mindepth 1 -maxdepth 1 -type d -printf '- `%f`\n' 2>/dev/null || true
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the trace and screenshots on failure
         if: failure()
         uses: actions/upload-artifact@v4
