@@ -32,6 +32,10 @@ jobs:
         run: ruff check .
       - name: Check formatting (ruff format)
         run: ruff format --check .
+      - name: Check the AI rule files against their sources (SCRUM-421)
+        # The same gate the rules' reusable workflow runs in a consumer repository: a stale generated
+        # file, a hand-edited vendored rule, an unapproved override or a missing stack profile.
+        run: python scripts/rules.py check
       - name: Tests with coverage (threshold in .coveragerc)
         run: pytest --cov
       - name: Audit runtime dependencies

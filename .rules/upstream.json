@@ -1,0 +1,73 @@
+{
+  "url": "./ai-rules",
+  "ref": "v0.1.0",
+  "version": "0.1.0",
+  "generator": "0.1.0",
+  "core": [
+    "01-git.md",
+    "02-tests.md",
+    "03-docs.md",
+    "04-review.md",
+    "05-release.md"
+  ],
+  "profile": "profiles/python-react.md",
+  "files": {
+    ".rules/core/01-git.md": "db9398b87014ccc135ce293aa1485e667b4fc2152e507a99f60ad553f559b47e",
+    ".rules/core/02-tests.md": "4ce824c77014c7ba80085d6a7289a7f1943980fdf53956d905cd3e0071e185d5",
+    ".rules/core/03-docs.md": "69080e1028e9e3485196d426998b6e6040067e40ff6e3121639544a2855ad688",
+    ".rules/core/04-review.md": "ecb67e4bbd31f4e620a19d641c4e9d4269ae765c96a7951683357f04528ba9da",
+    ".rules/core/05-release.md": "ff065d60da32004d3e90f6daa54098bdbc792c83172799a4c8f15ff855a2b435",
+    ".rules/stack.md": "77b6ba3443f523f0ebc91060d9fbf2ee57152d3b7cc3eae11083634182c3b5c0"
+  },
+  "overridable": [
+    "docs",
+    "release",
+    "review",
+    "tests"
+  ],
+  "params": {
+    "project_key": {
+      "type": "string",
+      "required": true,
+      "description": "The tracker's project key, e.g. WIND. It appears in every branch, commit and pull request name."
+    },
+    "tracker": {
+      "type": "string",
+      "default": "the issue tracker",
+      "description": "What tickets live in, e.g. Jira."
+    },
+    "trunk": {
+      "type": "string",
+      "default": "main",
+      "description": "The integration branch every change merges into."
+    },
+    "release_branch": {
+      "type": "string",
+      "default": "main",
+      "description": "The branch a release is tagged from."
+    },
+    "required_checks": {
+      "type": "string",
+      "default": "every check branch protection requires",
+      "description": "The check names a merge waits for, as branch protection lists them."
+    },
+    "backend_coverage": {
+      "type": "integer",
+      "min": 80,
+      "default": 85,
+      "description": "The backend coverage gate. A copy may raise it, never lower it below the floor."
+    },
+    "frontend_coverage": {
+      "type": "integer",
+      "min": 80,
+      "default": 85,
+      "description": "The frontend coverage gate. A copy may raise it, never lower it below the floor."
+    },
+    "file_size": {
+      "type": "integer",
+      "min": 200,
+      "default": 400,
+      "description": "The review's 'a source file is too long' mark, in lines."
+    }
+  }
+}

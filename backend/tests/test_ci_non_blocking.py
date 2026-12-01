@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 DEVELOPMENT = ROOT / "docs" / "development.md"
 SKILL = ROOT / ".agents" / "skills" / "ci-checks" / "SKILL.md"
-QUALITY_GATES = ROOT / ".kiro" / "steering" / "quality-gates.md"
+QUALITY_GATES = ROOT / ".rules" / "local" / "quality-gates.md"
 
 TABLE_ROW = re.compile(r"^\|(?P<cells>.*)\|$")
 TICKET = re.compile(r"SCRUM-\d+")

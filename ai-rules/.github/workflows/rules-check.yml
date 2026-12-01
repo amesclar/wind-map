@@ -1,0 +1,32 @@
+# The rules check, as a workflow a consumer calls (SCRUM-422).
+#
+# In a consumer repository, add `.github/workflows/rules.yml`:
+#
+#   name: Rules
+#   on: [pull_request, push]
+#   jobs:
+#     check:
+#       uses: <org>/ai-rules/.github/workflows/rules-check.yml@v0.1.0
+#
+# Then make `rules check` a required check in that repository's branch protection. The copy is the
+# group's own, so this workflow enforces the group's `rules.json`, not the upstream's.
+name: Rules check
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: rules check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          # The generator is stdlib-only and has no Python floor above 3.9.
+          python-version: "3.12"
+      - name: Check the vendored rules against their sources
+        run: python scripts/rules.py check

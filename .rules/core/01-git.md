@@ -1,0 +1,53 @@
+<!-- rule: git -->
+# Git, tickets and branches
+
+Stack-blind: these hold whatever the language, the framework or the tracker. A repository fills the
+placeholders from `rules.json`; it does not rewrite them.
+
+- **A ticket first.** Every change — code, documentation, configuration and these rule files — has a
+  ticket in {tracker}. If it has none, create one with a story point estimate before you create the branch.
+- **"Create ticket to …" means plan, not do.** Create it with a thorough plan — scope, steps, decisions
+  needed, tests, acceptance criteria and an estimate — and put the same plan in your reply. Creating the
+  ticket, its links and its child tickets is allowed; questions about unclear scope go in the reply.
+- **Then wait for direction.** Do not implement, branch or change files for that ticket until the user
+  explicitly says to proceed (for example "implement {project_key}-123" or "go ahead").
+- **The ticket appears in the branch, the commit and the pull request.** The project key is
+  `{project_key}`.
+- **Branch naming:** `feature/{project_key}-123-<description>` or `fix/{project_key}-123-<description>`,
+  created from an up-to-date `{trunk}`.
+- **Commit messages:** `{project_key}-123: <summary>` — the key, a colon, then what changed.
+- **Pull request titles:** `[{project_key}-123] <summary>`.
+- **Every change goes on a branch** and is merged through a pull request. Never commit directly to
+  `{trunk}` or `{release_branch}`, not even for a one-line or rules-only change. If you notice uncommitted
+  work on either branch, create the branch first and commit there.
+- **Nothing is complete until the required checks pass.** Merge only when every check branch protection
+  requires is green: {required_checks}. Do not use an administrator bypass; if a bypass seems necessary,
+  ask.
+- **Mark the ticket done when the checks pass,** before the merge. Skip a ticket that is already done,
+  and do not mark one done when the pull request only partly delivers it — comment why instead. If a check
+  fails afterwards or the pull request is closed unmerged, move the ticket back and say why.
+- **Record the merge hash.** Right after the merge, comment on the ticket:
+  `Merged PR #<n> into <target> as <short-hash>`, where the hash is the merge commit on the target branch,
+  not the branch commit.
+- **Delete the branch after its merge,** locally and on the remote, as part of completing the merge. Do
+  not wait to be asked. Verify first that it is fully merged (`git merge-base --is-ancestor`, then
+  `git branch -d`, never `-D`); if the check fails, report it and ask instead of forcing.
+- **Stacked pull requests:** retarget the dependent pull request to `{trunk}` before deleting the branch
+  it was based on, or the merge closes it.
+- **Never delete** `{trunk}` or `{release_branch}`.
+- **Estimate every ticket** with Fibonacci story points (1, 2, 3, 5, 8, 13) when you create it, and
+  estimate a ticket you pick up that has none. Line count is an anchor, not the definition: weigh
+  complexity, uncertainty and work that is not code. Split anything above 8 points.
+- **Give the estimate a rationale:** one line at the end of the description,
+  `Estimate: <n> points. <why>.`
+- **Create an epic when a ticket is split** into two or more tickets and no existing epic covers the
+  work: unpointed, titled for the outcome, listing every child with its estimate, the scope boundary and
+  what is out of scope. Set the parent on every resulting ticket, the spike included; a `Relates` link
+  between the pieces does not replace it. A fitting epic wins — use it rather than making another, but do
+  not force pieces into an unrelated epic to avoid creating one.
+- **Dependencies are links, not prose.** When one ticket cannot start or finish before another, link them:
+  `Blocks` when one must be done first (the blocker points at the blocked ticket, which then "is blocked
+  by" it), `Relates` for loose or parallel connections. Hierarchy is the parent field, not a link.
+- **Check the blockers first.** When you pick up a ticket, read its "is blocked by" links; if a blocker
+  is not done, say so before starting and ask how to proceed.
+- **Say what you unblocked.** When you finish a ticket, name the tickets it blocked in your summary.
