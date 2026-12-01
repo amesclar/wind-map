@@ -177,9 +177,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
     'w-full bg-dark-900 text-gray-100 text-sm border border-dark-600 rounded-lg px-3 py-2 focus:outline-hidden focus:border-sky-500';
   const labelClass = 'block text-xs font-medium text-gray-300 mb-1';
   // Reveal a focused field inside the panel. Left to the browser, iOS scrolls the whole window to
-  // it, which is what hid the navbar (SCRUM-404); `nearest` scrolls the one scroll container here.
+  // it, which is what hid the navbar (SCRUM-404); `center` keeps it away from the keyboard edge
+  // that makes the browser scroll the page instead (SCRUM-407).
   const revealField = (event: React.FocusEvent<HTMLDivElement>) => {
-    (event.target as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' });
+    (event.target as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
   };
 
   return (
@@ -197,9 +198,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
         onPaste={handlePaste}
         onFocus={revealField}
         style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 2rem)' }}
-        className="w-full max-w-md bg-dark-800 border border-dark-600 rounded-xl shadow-2xl overflow-y-auto overscroll-contain"
+        className="w-full max-w-md bg-dark-800 border border-dark-600 rounded-xl shadow-2xl flex flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-dark-600">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-dark-600 shrink-0">
           <h2 id={id('title')} className="text-base font-semibold text-gray-100">
             Send feedback
           </h2>
@@ -215,7 +216,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
 
         {issueKey ? (
           <>
-            <div className="px-5 py-4 text-sm text-gray-300" role="status">
+            <div className="px-5 py-4 text-sm text-gray-300 overflow-y-auto" role="status">
               Thanks! Your feedback was filed as <span className="font-semibold text-sky-400">{issueKey}</span>.
               {attachmentsFailed && (
                 <p className="mt-2 text-amber-300" data-testid="attachments-warning">
@@ -223,7 +224,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 </p>
               )}
             </div>
-            <div className="flex justify-end px-5 py-4 border-t border-dark-600">
+            <div className="flex justify-end px-5 py-4 border-t border-dark-600 shrink-0">
               <button
                 ref={doneRef}
                 type="button"
@@ -235,8 +236,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
             </div>
           </>
         ) : (
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="px-5 py-4 space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="flex flex-col min-h-0">
+            {/* Only the fields scroll: with the keyboard up the footer has to stay on screen, or
+                Done and Send are unreachable without hiding the keyboard (SCRUM-407). */}
+            <div className="px-5 py-4 space-y-4 overflow-y-auto overscroll-contain min-h-0 flex-1">
               <div>
                 <label htmlFor={id('type')} className={labelClass}>
                   Feedback type
@@ -338,7 +341,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 </p>
               )}
             </div>
-            <div className="flex justify-end gap-2 px-5 py-4 border-t border-dark-600">
+            <div className="flex justify-end gap-2 px-5 py-4 border-t border-dark-600 shrink-0">
               <button
                 type="button"
                 onClick={close}

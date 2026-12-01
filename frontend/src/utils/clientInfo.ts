@@ -40,6 +40,8 @@ let lastViewportEvent: string | null = null;
 let pageError: string | null = null;
 let pageRestored = false;
 let closedLayout: string | null = null;
+/** Where the last close is kept, so a reload does not lose it (SCRUM-407). */
+const CLOSED_KEY = 'windmap:closed-layout';
 
 /**
  * Count one viewport transition with the numbers it carried (SCRUM-399).
@@ -142,8 +144,16 @@ function snapshot(): string[] {
  * carries `closed=` — the same handful of numbers as the dialog last went away (SCRUM-404).
  * Nothing here is typed by the user; it is its own field.
  */
+function storedClosedLayout(): string | null {
+  try {
+    return window.sessionStorage.getItem(CLOSED_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function viewportReport(): string {
-  return `${snapshot().join(' ')} closed=${closedLayout ?? '-'}`;
+  return `${snapshot().join(' ')} closed=${closedLayout ?? storedClosedLayout() ?? '-'}`;
 }
 
 /**
@@ -154,16 +164,28 @@ export function viewportReport(): string {
  * say whether the close path put the window back: the visible box, the scroll, the published
  * variables, the shell and the navbar/main boxes. The pin records this once the layout stops
  * moving, and again as the dialog closes, so a report filed straight afterwards still carries it.
+ * It is kept in sessionStorage as well (SCRUM-407): when the navbar goes missing the feedback
+ * button goes with it, so the only way to report that state is after the page is reloaded.
  */
 export function noteDialogClosed(): void {
   const parts = snapshot();
   const pick = (name: string) => parts.find((part) => part.startsWith(`${name}=`)) ?? `${name}=-`;
   closedLayout = ['visual', 'scroll', 'vars', 'shell', 'boxes'].map(pick).join(' ');
+  try {
+    window.sessionStorage.setItem(CLOSED_KEY, closedLayout);
+  } catch {
+    // Private mode or a full quota: the in-memory copy still covers the same page view.
+  }
 }
 
 /** Forget the recorded close, so a test starts where a page that never opened a dialog is. */
 export function resetDialogClosed(): void {
   closedLayout = null;
+  try {
+    window.sessionStorage.removeItem(CLOSED_KEY);
+  } catch {
+    // Nothing stored, nothing to clear.
+  }
 }
 
 /** The copyable block: app version, user timezone and the browser's user agent. */

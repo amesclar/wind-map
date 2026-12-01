@@ -31,12 +31,13 @@ export function useVisualViewport(): void {
         clear();
         return;
       }
-      // On an iPad the offset can arrive as the page scroll itself (SCRUM-404): SCRUM-403's report
-      // had offsetTop 321, pageTop 321 and scrollY 321, where the spec says pageTop = scrollY +
-      // offsetTop. Applying that number moved the shell down by exactly the distance the document
-      // had scrolled, so it is counted once: the offset past the top of the page, never below it.
-      const offset = Math.max(0, viewport.offsetTop - window.scrollY);
-      root.style.setProperty('--vv-top', `${offset}px`);
+      // The offset is published as the browser reports it (SCRUM-407). iPadOS shrinks the layout
+      // viewport for the keyboard and scrolls the page by exactly that height to keep the focused
+      // field on screen, and reports the same number as this offset: SCRUM-403 had window height
+      // 741 with scroll 321 (1062 - 741) and offsetTop 321, SCRUM-406 had 1002 and 61 (1062 - 1002)
+      // and offsetTop 60.5. Fixed content is displaced by that amount, so it must be compensated —
+      // subtracting it as SCRUM-404 did left the navbar exactly that far above the visible window.
+      root.style.setProperty('--vv-top', `${Math.max(0, viewport.offsetTop)}px`);
       root.style.setProperty('--vv-height', `${viewport.height}px`);
     };
     // `resize` changes the visible height (keyboard, browser bars); `scroll` moves the window.
