@@ -113,6 +113,26 @@ describe('FeedbackModal (SCRUM-179)', () => {
       expect(reveal).toHaveBeenCalledWith({ block: 'center' });
     });
 
+    it('gives the fields 16 px on a phone so iOS does not zoom the page (SCRUM-414)', () => {
+      // iOS scales the page up for a focused field under 16 px, and that zoom outlived the dialog:
+      // the iPhone reports in SCRUM-412 and SCRUM-413 kept scale 1.1 and showed the top bar cropped
+      // at both edges. `sm:` restores the 14 px the wider layout uses.
+      renderModal();
+      const fields = [
+        screen.getByLabelText('Feedback type'),
+        screen.getByLabelText('Subject'),
+        screen.getByLabelText('Comments'),
+        screen.getByLabelText(/Contact email/),
+      ];
+
+      for (const field of fields) {
+        const classes = field.className.split(/\s+/);
+        expect(classes).toContain('text-base');
+        expect(classes).toContain('sm:text-sm');
+        expect(classes).not.toContain('text-sm');
+      }
+    });
+
     it('pins the page while the dialog is open so it cannot be scrolled underneath', () => {
       const { rerender } = render(<FeedbackModal isOpen onClose={vi.fn()} />);
       expect(document.body.style.position).toBe('fixed');
