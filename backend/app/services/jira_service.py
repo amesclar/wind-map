@@ -34,17 +34,22 @@ def build_description(
     timezone: str,
     user_agent: str,
     map_zoom: int | None = None,
+    viewport: str = "",
 ) -> str:
     """Comments, the reported type, the optional contact, then the system breadcrumbs."""
     parts = [comments, f"Type: {feedback_type}"]
     if contact_email:
         parts.append(f"Contact: {contact_email}")
-    parts.append(
+    breadcrumbs = (
         f"App version: {version or 'unknown'}\n"
         f"Map zoom: {'unknown' if map_zoom is None else map_zoom}\n"
         f"Timezone: {timezone or 'unknown'}\n"
         f"User agent: {user_agent or 'unknown'}"
     )
+    # The layout numbers a device reported (SCRUM-399), only when the app could read them.
+    if viewport:
+        breadcrumbs = f"{breadcrumbs}\nViewport: {viewport}"
+    parts.append(breadcrumbs)
     return "\n\n".join(parts)
 
 

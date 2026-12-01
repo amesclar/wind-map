@@ -123,6 +123,8 @@ export interface FeedbackPayload {
   user_agent: string;
   /** The map zoom at the time of the report, when known (SCRUM-320). */
   map_zoom?: number;
+  /** Layout numbers behind a misplaced shell, for device-specific reports (SCRUM-399). */
+  viewport?: string;
   /** Up to 3 validated files, sent in the same multipart request (SCRUM-219). */
   files?: File[];
 }
