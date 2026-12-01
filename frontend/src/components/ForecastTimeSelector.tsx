@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import type { ModelAvailability, WeatherModelInfo } from '../types';
 import {
@@ -9,7 +9,6 @@ import {
   formatHorizon,
   formatRunTime,
   formatStepLabel,
-  indexFromFraction,
   stepIndex,
 } from '../utils/forecastWindow';
 
@@ -23,7 +22,7 @@ interface ForecastTimeSelectorProps {
   onChange: (iso: string | null) => void;
   /** The user's display timezone, used for every label. */
   timezone: string;
-  /** True while the map data for the current step is still loading; play waits for it. */
+  /** True while the hour's data is still loading; play waits for it. */
   loading?: boolean;
   /** Fixed clock for tests; defaults to the real time. */
   now?: Date;
@@ -34,9 +33,21 @@ interface ForecastTimeSelectorProps {
 const FALLBACK_HORIZON_HOURS = 48;
 const TRACK_EDGE_PADDING_PCT = 0; // handle centres may sit on the ends
 
+/**
+ * The deliberate jumps the bar offers, in hours after now (SCRUM-408). They answer the questions
+ * people actually ask ("what is it like in 6 hours?") in one tap and one fetch, which the rate
+ * limits can afford; the track itself is an indicator, so nothing promises smooth scrubbing.
+ */
+export const PRESET_HOURS = [2, 4, 6, 8, 10];
+
 const BUTTON =
   'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-dark-600 text-gray-300 ' +
   'hover:bg-dark-700 hover:text-gray-100 disabled:opacity-40 disabled:hover:bg-transparent transition';
+const CHIP = 'shrink-0 rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition';
+const CHIP_IDLE =
+  'border-dark-600 text-gray-300 hover:bg-dark-700 hover:text-gray-100 disabled:opacity-40 ' +
+  'disabled:hover:bg-transparent';
+const CHIP_ACTIVE = 'border-sky-400 bg-sky-400/10 text-sky-200';
 
 export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
   model,
@@ -54,11 +65,9 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
     [startIso, model?.horizon_hours],
   );
   const selected = stepIndex(steps, forecastTime);
-  const [preview, setPreview] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
-  const trackRef = useRef<HTMLDivElement>(null);
 
-  const index = Math.min(steps.length - 1, Math.max(0, preview ?? selected));
+  const index = Math.min(steps.length - 1, Math.max(0, selected));
   const label = formatStepLabel(steps[index] ?? startIso, timezone);
   const marks = useMemo(
     () => dayMarks(startIso, model?.horizon_hours ?? FALLBACK_HORIZON_HOURS, timezone),
@@ -74,6 +83,15 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
     [steps, onChange],
   );
 
+  /** A preset or the Now chip: one deliberate jump, which also stops playback. */
+  const jump = useCallback(
+    (hours: number) => {
+      setPlaying(false);
+      commit(hours);
+    },
+    [commit],
+  );
+
   // Play one step per tick, but only once the current step's data has arrived, and stop at the end.
   useEffect(() => {
     if (!playing || loading) return;
@@ -87,29 +105,30 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
     return () => clearTimeout(timer);
   }, [playing, loading, selected, steps.length, playIntervalMs, commit]);
 
+  // The keys live on the group, never on the track (SCRUM-408): the track is a readout, so keys
+  // pressed on it must do nothing. Presses inside the buttons keep their own meaning.
   const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.target !== event.currentTarget) return;
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
+      setPlaying(false);
       commit(selected - 1);
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
+      setPlaying(false);
       commit(selected + 1);
     } else if (event.key === 'Home') {
       event.preventDefault();
+      setPlaying(false);
       commit(0);
     } else if (event.key === 'End') {
       event.preventDefault();
+      setPlaying(false);
       commit(steps.length - 1);
     } else if (event.key === ' ') {
       event.preventDefault();
       setPlaying((value) => !value);
     }
-  };
-
-  const fractionFromEvent = (event: React.PointerEvent) => {
-    const rect = trackRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return 0;
-    return (event.clientX - rect.left) / rect.width;
   };
 
   // Run times are shown only when the API supplied them, so a partial model never crashes the bar.
@@ -133,7 +152,13 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
       data-testid="forecast-time-selector"
       className="shrink-0 border-t border-dark-600 bg-dark-900/95 px-3 py-2"
     >
-      <div className="flex items-center gap-3">
+      <div
+        role="group"
+        aria-label="Forecast time"
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        className="flex items-center gap-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400"
+      >
         <button
           type="button"
           aria-label={playing ? 'Pause forecast' : 'Play forecast'}
@@ -142,17 +167,6 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
           className={`${BUTTON} bg-dark-800`}
         >
           {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setPlaying(false);
-            onChange(null);
-          }}
-          disabled={forecastTime === null}
-          className="shrink-0 rounded-lg border border-dark-600 px-2 py-1 text-[10px] font-semibold text-gray-300 hover:bg-dark-700 hover:text-gray-100 disabled:opacity-40 disabled:hover:bg-transparent"
-        >
-          Now
         </button>
 
         <div className="min-w-0 flex-1">
@@ -166,21 +180,40 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
           </div>
 
           <div
-            ref={trackRef}
-            className="relative mt-2 h-5 touch-none select-none"
-            onPointerDown={(event) => {
-              setPlaying(false);
-              setPreview(indexFromFraction(fractionFromEvent(event), steps.length));
-            }}
-            onPointerMove={(event) => {
-              if (preview !== null) setPreview(indexFromFraction(fractionFromEvent(event), steps.length));
-            }}
-            onPointerUp={(event) => {
-              const next = indexFromFraction(fractionFromEvent(event), steps.length);
-              setPreview(null);
-              commit(next);
-            }}
-            onPointerCancel={() => setPreview(null)}
+            data-testid="forecast-presets"
+            className="mt-1.5 flex items-center gap-1 overflow-x-auto"
+          >
+            <button
+              type="button"
+              onClick={() => jump(0)}
+              aria-pressed={selected === 0}
+              className={`${CHIP} ${selected === 0 ? CHIP_ACTIVE : CHIP_IDLE}`}
+            >
+              Now
+            </button>
+            {PRESET_HOURS.map((hours) => (
+              <button
+                key={hours}
+                type="button"
+                onClick={() => jump(hours)}
+                aria-pressed={selected === hours}
+                disabled={hours > steps.length - 1}
+                className={`${CHIP} ${selected === hours ? CHIP_ACTIVE : CHIP_IDLE}`}
+              >
+                +{hours}h
+              </button>
+            ))}
+          </div>
+
+          <div
+            data-testid="forecast-time-track"
+            role="progressbar"
+            aria-label="Forecast position"
+            aria-valuemin={0}
+            aria-valuemax={steps.length - 1}
+            aria-valuenow={index}
+            aria-valuetext={label}
+            className="relative mt-2 h-5 select-none"
           >
             <div className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded bg-dark-600" />
             <div
@@ -197,24 +230,14 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
                 {mark.label}
               </span>
             ))}
-            {preview === null && (
-              <span
-                aria-hidden="true"
-                className="absolute top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gray-500"
-                style={{ left: percent(0) }}
-              />
-            )}
-            <div
-              role="slider"
-              tabIndex={0}
-              aria-label="Forecast time"
-              aria-valuemin={0}
-              aria-valuemax={steps.length - 1}
-              aria-valuenow={index}
-              aria-valuetext={label}
-              aria-disabled={false}
-              onKeyDown={onKeyDown}
-              className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border-2 border-sky-400 bg-dark-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            <span
+              aria-hidden="true"
+              className="absolute top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gray-500"
+              style={{ left: percent(0) }}
+            />
+            <span
+              aria-hidden="true"
+              className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-sky-400 bg-dark-900"
               style={{ left: percent(index / Math.max(1, steps.length - 1)) }}
             />
           </div>
@@ -223,7 +246,7 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
         <button
           type="button"
           aria-label="Previous hour"
-          onClick={() => commit(selected - 1)}
+          onClick={() => jump(selected - 1)}
           disabled={selected === 0}
           className={BUTTON}
         >
@@ -232,7 +255,7 @@ export const ForecastTimeSelector: React.FC<ForecastTimeSelectorProps> = ({
         <button
           type="button"
           aria-label="Next hour"
-          onClick={() => commit(selected + 1)}
+          onClick={() => jump(selected + 1)}
           disabled={selected === steps.length - 1}
           className={BUTTON}
         >

@@ -105,7 +105,7 @@ Frontend test suite coverage includes:
 - Wind barb SVG generation (feather counts, pennants, calm circles, direction encoding, temperature color, label rendering)
 - Grid wind barb SVG and marker icons (temperature color with green fallback, barb counts by speed, calm circle, rotation, selected highlight ring)
 - Barb pop-up values in the chosen units, and the barb highlight clearing when a saved location is picked
-- Forecast window maths (steps, snapping, day marks, labels) and the selector's arrows, keyboard, Now and play behaviour with the model metadata
+- Forecast window maths (steps, day marks, labels) and the selector's presets, read-only track, arrows, keyboard, Now and play behaviour with the model metadata
 - Both pop-ups naming the selected forecast hour, and the whole map moving when it changes
 - Image header, footer and file name (local and UTC time, model, units, attribution, version), the legend in each speed unit, and the captured composition
 - `fetchWindGrid` and `fetchPointWeather` API client functions (endpoint URLs, query params, error handling)
