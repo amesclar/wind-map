@@ -31,4 +31,6 @@ npm run test:coverage   # thresholds in vitest.config.ts
 - Dockerfile or runtime changed: `docker build -t wind-map .` and check `curl -fsS http://localhost:5005/api/health` (see the `rebuild-container` skill).
 
 ## After pushing
-Open the PR into `develop` with title `[SCRUM-xxx] ...`. Once `gh pr checks <n>` shows Backend, Frontend, Docker image and both CodeQL checks passing, transition the ticket to Done (SCRUM-141), then merge.
+Open the PR into `develop` with title `[SCRUM-xxx] ...`. Once `gh pr checks <n>` shows Backend, Frontend, Docker image, both CodeQL checks and E2E passing, transition the ticket to Done (SCRUM-141), then merge.
+
+The E2E job is non-blocking (`continue-on-error`, SCRUM-352), so a red E2E stops a merge by rule rather than by branch protection (SCRUM-425): open the check's **Summary** tab before merging, where the job writes its outcome, the failing specs and the `playwright-artifacts` upload. Never merge over a red E2E, and do not re-run it hoping for green without saying that you did.

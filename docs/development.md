@@ -177,7 +177,9 @@ cd frontend && npm run e2e:ui     # interactive runner while writing a spec
   `quota.spec.ts` (the 503 warning and its dismissal).
 - On failure Playwright keeps a trace and a screenshot under `frontend/test-results/`; the CI job
   `E2E (Playwright, chromium)` uploads them as `playwright-artifacts`. The job is non-blocking until
-  the suite has a stable history.
+  the suite has a stable history, so it also writes its outcome and failing specs into the run's
+  **Summary** tab (SCRUM-425) — that is where a red E2E is read, because the red tile cannot stop a
+  merge by itself.
 
 ## Quality and Security Checks
 
@@ -198,3 +200,18 @@ GitHub Actions runs these on every pull request to `develop` or `master` and on 
 Coverage floors are 97% for the backend (`.coveragerc`) and 94% statements / 87% branches / 93% functions / 96% lines for the frontend (`frontend/vitest.config.ts`), each at the measured baseline rounded down (SCRUM-349). They ratchet up with the release that lifts the baseline and come down only with a linked ticket that says why, so CI fails on a real drop instead of tolerating one.
 
 Ruff enforces lint and formatting: `ruff check .` includes the `UP` pyupgrade rules, and `ruff format --check .` fails on unformatted Python. Both run in CI. The formatting-only commit is listed in `.git-blame-ignore-revs`, so `git blame` skips it once that file is configured in your clone (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
+
+### Known non-blocking checks (SCRUM-425)
+
+A finding that cannot stop a merge still has to be visible, so every tolerated one is listed here with
+why it is tolerated, its ticket and what ends the exception. Only the E2E job annotates a run: it
+writes its own row into the **Summary** tab, since `continue-on-error` keeps a failure out of the run's
+conclusion. Severity floors get this table instead of a comment on every pull request, because a bot
+comment on every run goes stale and trains people to ignore it. A red E2E is still a stop: the merge
+rule says every check passes, E2E included, even though branch protection cannot require it yet.
+
+| Check | Why it does not block | Ticket | Exit criterion |
+| :--- | :--- | :--- | :--- |
+| `E2E (Playwright, chromium)` | Non-blocking until the suite has a stable green history, so one flaky smoke run does not hold up a merge | SCRUM-352 | A stable green history: remove `continue-on-error` and require the job in branch protection |
+| `npm audit` below high severity | `--audit-level=high` stops at high and critical; most lower findings have no released fix, and a permanently red gate is worse than a documented floor | SCRUM-419 | None: the floor is policy. A fixable high or critical fails CI, and Dependabot files the rest weekly |
+| Trivy findings with no fix | `ignore-unfixed: true` reports only what can be acted on today, so an unfixed HIGH or CRITICAL is not a build failure | SCRUM-108 | None: the scan fails as soon as a fix is published and the image is rebuilt |
