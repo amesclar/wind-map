@@ -53,6 +53,44 @@ describe('useVisualViewport (SCRUM-393)', () => {
     expect(rootStyle().getPropertyValue('--vv-top')).toBe('54px');
   });
 
+  it('falls back to the layout viewport when the reported window starts above it (SCRUM-396)', () => {
+    // The iPad left offsetTop at -56 after the feedback keyboard closed: the shell was placed
+    // above the page, hiding the navbar and stopping short of the bottom. Those values are not a
+    // usable position, so the CSS fallback (top 0, 100dvh) takes over until the window is sane.
+    const viewport = new FakeVisualViewport();
+    install(viewport);
+    render(<Probe />);
+
+    viewport.offsetTop = -56;
+    viewport.height = 941;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(rootStyle().getPropertyValue('--vv-top')).toBe('');
+    expect(rootStyle().getPropertyValue('--vv-height')).toBe('');
+
+    // A usable window again (a real keyboard pan, for instance): both values come back.
+    viewport.offsetTop = 54;
+    viewport.height = 700;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(rootStyle().getPropertyValue('--vv-top')).toBe('54px');
+    expect(rootStyle().getPropertyValue('--vv-height')).toBe('700px');
+  });
+
+  it('reapplies the window when the browser resizes or restores the page', () => {
+    // A toolbar animation or a bfcache restore does not always reach the visual viewport's own
+    // events, which left the shell sized for the previous window (SCRUM-396).
+    const viewport = new FakeVisualViewport();
+    install(viewport);
+    render(<Probe />);
+
+    viewport.height = 512;
+    window.dispatchEvent(new Event('resize'));
+    expect(rootStyle().getPropertyValue('--vv-height')).toBe('512px');
+
+    viewport.height = 601;
+    window.dispatchEvent(new Event('pageshow'));
+    expect(rootStyle().getPropertyValue('--vv-height')).toBe('601px');
+  });
+
   it('stops following it once the app unmounts', () => {
     const viewport = new FakeVisualViewport();
     install(viewport);
