@@ -1,0 +1,52 @@
+{
+  "version": "0.1.0",
+  "generator": "0.1.0",
+  "core": ["01-git.md", "02-tests.md", "03-docs.md", "04-review.md", "05-release.md"],
+  "profiles": ["python-fastapi", "node-react", "python-react", "generic"],
+  "overridable": ["docs", "release", "review", "tests"],
+  "params": {
+    "project_key": {
+      "type": "string",
+      "required": true,
+      "description": "The tracker's project key, e.g. WIND. It appears in every branch, commit and pull request name."
+    },
+    "tracker": {
+      "type": "string",
+      "default": "the issue tracker",
+      "description": "What tickets live in, e.g. Jira."
+    },
+    "trunk": {
+      "type": "string",
+      "default": "main",
+      "description": "The integration branch every change merges into."
+    },
+    "release_branch": {
+      "type": "string",
+      "default": "main",
+      "description": "The branch a release is tagged from."
+    },
+    "required_checks": {
+      "type": "string",
+      "default": "every check branch protection requires",
+      "description": "The check names a merge waits for, as branch protection lists them."
+    },
+    "backend_coverage": {
+      "type": "integer",
+      "min": 80,
+      "default": 85,
+      "description": "The backend coverage gate. A copy may raise it, never lower it below the floor."
+    },
+    "frontend_coverage": {
+      "type": "integer",
+      "min": 80,
+      "default": 85,
+      "description": "The frontend coverage gate. A copy may raise it, never lower it below the floor."
+    },
+    "file_size": {
+      "type": "integer",
+      "min": 200,
+      "default": 400,
+      "description": "The review's 'a source file is too long' mark, in lines."
+    }
+  }
+}
