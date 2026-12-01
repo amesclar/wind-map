@@ -173,8 +173,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
         {errors[name]}
       </p>
     ) : null;
+  // 16 px on a phone stops iOS zooming the page when a field takes focus; that zoom outlived the
+  // dialog and left the iPhone cropped at both edges (SCRUM-414). From 640 px up the fields keep
+  // the 14 px the iPad and desktop layout was designed around.
   const inputClass =
-    'w-full bg-dark-900 text-gray-100 text-sm border border-dark-600 rounded-lg px-3 py-2 focus:outline-hidden focus:border-sky-500';
+    'w-full bg-dark-900 text-gray-100 text-base sm:text-sm border border-dark-600 rounded-lg px-3 py-2 focus:outline-hidden focus:border-sky-500';
   const labelClass = 'block text-xs font-medium text-gray-300 mb-1';
   // Reveal a focused field inside the panel. Left to the browser, iOS scrolls the whole window to
   // it, which is what hid the navbar (SCRUM-404); `center` keeps it away from the keyboard edge
