@@ -98,7 +98,7 @@ describe('TILE_LAYER_NAMES (SCRUM-322, SCRUM-326)', () => {
       paper_chart: 'NOAA',
       chs_chart: 'CHS',
       seamap: 'OpenWater',
-      google_satellite: 'Satellite',
+      google_satellite: 'Google Satellite',
       esri_satellite: 'Esri Satellite',
     });
     for (const layer of Object.keys(TILE_LAYER_NAMES) as (keyof typeof TILE_LAYER_NAMES)[]) {

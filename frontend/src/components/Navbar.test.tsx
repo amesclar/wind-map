@@ -40,7 +40,7 @@ describe('Navbar (SCRUM-92)', () => {
     expect(button.textContent).toContain('OSM-Dark');
     expect(button.textContent).not.toContain('Map');
 
-    for (const name of ['OSM-Light', 'CARTO', 'NOAA', 'OpenWater', 'Satellite']) {
+    for (const name of ['OSM-Light', 'CARTO', 'NOAA', 'OpenWater', 'Google Satellite']) {
       rerender(<Navbar {...props} mapName={name} />);
       expect(screen.getByTestId('map-settings-button').textContent).toContain(name);
     }
