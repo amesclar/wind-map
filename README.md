@@ -6,7 +6,7 @@ Built with **FastAPI (Python 3.14)** on the backend and **React + Vite + Leaflet
 
 ![Wind Map showing wind barbs and the wind colour gradient over Puget Sound](docs/screenshot.png)
 
-*Wind grid barbs, temperature-coloured barbs, the wind colour gradient and the forecast time selector, at 06:00 PST.*
+*Wind grid barbs, temperature-coloured barbs, the wind colour gradient and the forecast time selector over Puget Sound.*
 
 ---
 
