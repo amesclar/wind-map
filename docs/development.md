@@ -183,6 +183,23 @@ cd frontend && npm run e2e:ui     # interactive runner while writing a spec
   **Summary** tab (SCRUM-425) — that is where a red E2E is read, because the red tile cannot stop a
   merge by itself.
 
+### Refreshing the README screenshot (SCRUM-504)
+
+`docs/screenshot.png` is the image on the front page. Regenerate it from the running container rather
+than capturing by hand:
+
+```bash
+cd frontend && npm run screenshot
+```
+
+`frontend/scripts/screenshot.mjs` drives headless Chromium at 1600 x 814 against
+`http://localhost:5005`, presets the stored layer settings so the wind colour gradient and barbs are
+on (the gradient is off by default, SCRUM-124), waits for the grid response and for tiles to paint,
+then writes `docs/screenshot.png`. The container must be running
+(`./scripts/rebuild-container.sh`) and Playwright's Chromium installed (`npx playwright install
+chromium`); the E2E suite needs both already. `SCREENSHOT_URL`, `SCREENSHOT_OUTPUT` and
+`SCREENSHOT_SETTLE_MS` override the defaults.
+
 ## Quality and Security Checks
 
 GitHub Actions runs these on every pull request to `develop` or `master` and on pushes to those branches (`.github/workflows/`):
