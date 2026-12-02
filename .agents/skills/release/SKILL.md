@@ -15,7 +15,7 @@ Rules: `.rules/core/05-release.md`. The tag must equal `v` + the contents of `VE
    echo "X.Y.Z" > VERSION
    (cd frontend && npm version X.Y.Z --no-git-tag-version --allow-same-version)
    ```
-5. Author release notes in `release-notes/x-x-x.md` (e.g., `release-notes/0-4-0.md`, replacing dots with hyphens) summarizing changes since the previous release.
+5. Author release notes in `release-notes/x-x-x.md` (e.g., `release-notes/0-4-0.md`, replacing dots with hyphens) summarizing changes since the previous release. If the interface changed since the last release, refresh `docs/screenshot.png` now with `cd frontend && npm run screenshot` (SCRUM-506): it makes one grid fetch at most, so a release is when it runs, not every change.
 6. Run the `ci-checks` skill. `backend/tests/test_version.py` and `frontend/src/version.test.ts` must pass.
 7. Commit `SCRUM-xxx: Bump version to X.Y.Z for release`, open `[SCRUM-xxx] Bump version to X.Y.Z for release` into `develop`, merge once checks pass, delete the branch, comment the merge hash on the ticket and mark it Done.
 8. Merge `develop` into `master` through a PR (`gh pr create --base master --head develop --title "Release vX.Y.Z" --body-file release-notes/x-x-x.md`) and wait for checks. This master merge is what deploys to Google Cloud; a `develop` merge only rebuilds the local container (SCRUM-223).

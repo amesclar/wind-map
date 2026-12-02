@@ -186,7 +186,7 @@ cd frontend && npm run e2e:ui     # interactive runner while writing a spec
 ### Refreshing the README screenshot (SCRUM-504)
 
 `docs/screenshot.png` is the image on the front page. Regenerate it from the running container rather
-than capturing by hand:
+than capturing by hand, and do it when the interface changes for a release rather than routinely:
 
 ```bash
 cd frontend && npm run screenshot
@@ -199,6 +199,10 @@ then writes `docs/screenshot.png`. The container must be running
 (`./scripts/rebuild-container.sh`) and Playwright's Chromium installed (`npx playwright install
 chromium`); the E2E suite needs both already. `SCREENSHOT_URL`, `SCREENSHOT_OUTPUT` and
 `SCREENSHOT_SETTLE_MS` override the defaults.
+
+It is a release-time refresh, not a per-change one: a capture makes no upstream calls when the
+current hour's grid is already in the cache and one grid fetch when it is not, so repeating it
+within the hour is free but every fresh capture spends Open-Meteo budget the app needs.
 
 ## Quality and Security Checks
 
