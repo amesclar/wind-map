@@ -85,6 +85,9 @@ describe('MapSettingsModal Seamap radio (SCRUM-206)', () => {
 
     const option = screen.getByTestId('tile-layer-google-satellite');
     expect(within(option).getByText('Google Satellite', { selector: '.text-sm' })).toBeTruthy();
+    // The badge names the imagery style, so it does not repeat the base's title (SCRUM-503).
+    expect(within(option).getByText('Hybrid')).toBeTruthy();
+    expect(within(option).queryByText('Satellite', { exact: true })).toBeNull();
     expect(within(option).getByText(/Export unavailable on Google Maps/)).toBeTruthy();
 
     const radio = option.querySelector('input') as HTMLInputElement;
