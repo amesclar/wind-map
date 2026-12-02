@@ -107,9 +107,12 @@ export const CLOUD_ATTRIBUTION_TEXT = 'Satellite clouds © NOAA nowCOAST';
 export const CLOUD_PANE = 'cloudPane';
 /**
  * Every GetMap answer is opaque greyscale - measured 2026-12-02: no transparent pixel at all, and
- * luminance from 150 to 198 - so it is drawn at 0.6 instead of covering the base map and the barbs.
+ * luminance from 150 to 198 - so it is drawn lighter than full strength. Measured again on the
+ * running app: composited over a real CARTO z10 tile (mean luminance 48) at 0.6 the base keeps 40 %
+ * of its contrast and reads as a pale veil, at 0.45 it keeps 55 % and the coast still reads, while
+ * the z12 paper chart keeps its soundings either way. The dark bases set the number.
  */
-export const CLOUD_OPACITY = 0.6;
+export const CLOUD_OPACITY = 0.45;
 /** The clouds never request a time dimension: nowCOAST serves the latest composite by default. */
 export function cloudLayerConfig(): TileLayerConfig {
   return {
