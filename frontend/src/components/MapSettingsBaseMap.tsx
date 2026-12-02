@@ -183,7 +183,7 @@ export const MapSettingsBaseMap: React.FC<MapSettingsBaseMapProps> = ({
             layer="google_satellite"
             testId="tile-layer-google-satellite"
             title={TILE_LAYER_NAMES.google_satellite}
-            badge={badge('free', 'Satellite')}
+            badge={badge('free', 'Hybrid')}
             note="Export unavailable on Google Maps due to licensing restrictions."
             checked={tileLayer === 'google_satellite'}
             theme={theme}
