@@ -109,7 +109,7 @@ export const TILE_LAYER_NAMES: Record<MapTileLayer, string> = {
   paper_chart: 'NOAA',
   chs_chart: 'CHS',
   seamap: 'OpenWater',
-  google_satellite: 'Satellite',
+  google_satellite: 'Google Satellite',
   esri_satellite: 'Esri Satellite',
 };
 

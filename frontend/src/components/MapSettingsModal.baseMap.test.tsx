@@ -79,12 +79,12 @@ describe('MapSettingsModal Seamap radio (SCRUM-206)', () => {
     expect((screen.getByTestId('tile-layer-seamap').querySelector('input') as HTMLInputElement).checked).toBe(true);
   });
 
-  it('selects Satellite and displays the export restriction note (SCRUM-311)', () => {
+  it('selects Google Satellite and displays the export restriction note (SCRUM-311, SCRUM-502)', () => {
     const onChange = vi.fn();
     render(<MapSettingsModal {...BASE_PROPS} onChangeTileLayer={onChange} />);
 
     const option = screen.getByTestId('tile-layer-google-satellite');
-    expect(within(option).getByText('Satellite', { selector: '.text-sm' })).toBeTruthy();
+    expect(within(option).getByText('Google Satellite', { selector: '.text-sm' })).toBeTruthy();
     expect(within(option).getByText(/Export unavailable on Google Maps/)).toBeTruthy();
 
     const radio = option.querySelector('input') as HTMLInputElement;
@@ -191,7 +191,7 @@ describe('MapSettingsModal base map names (SCRUM-322)', () => {
     ['paper_chart', 'NOAA'],
     ['chs_chart', 'CHS'],
     ['seamap', 'OpenWater'],
-    ['google_satellite', 'Satellite'],
+    ['google_satellite', 'Google Satellite'],
     ['esri_satellite', 'Esri Satellite'],
   ])('labels %s as %s', (layer, name) => {
     render(<MapSettingsModal {...BASE_PROPS} tileLayer={layer as MapTileLayer} />);

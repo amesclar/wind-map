@@ -190,7 +190,7 @@ export const MapSettingsBaseMap: React.FC<MapSettingsBaseMapProps> = ({
             onChange={onChangeTileLayer}
             info={info(
               'google_satellite',
-              'Satellite',
+              'Google Satellite',
               'High-resolution satellite imagery with coastal roads and place names.',
             )}
           />
