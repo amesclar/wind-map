@@ -10,7 +10,7 @@ import leaflet, {
   markerAt,
   resetLeafletMock,
 } from '../test/leafletMock';
-import { CHART_MIN_ZOOM, CHART_PANE, NONNA_PANE } from './mapTiles';
+import { CHART_MIN_ZOOM, CHART_PANE, ESRI_TILE_URL, NONNA_PANE } from './mapTiles';
 import * as api from '../api/client';
 
 vi.mock('leaflet', () => import('../test/leafletMock'));
@@ -311,6 +311,23 @@ describe('MapView Seamap base (SCRUM-206)', () => {
     const barbs = () =>
       createdMarkers.filter((marker) => ((marker.icon as { html?: string }).html ?? '').includes('data-wind-barb'));
     await waitFor(() => expect(barbs()).toHaveLength(2));
+  });
+});
+
+describe('MapView Esri base (SCRUM-497)', () => {
+  it("mounts one imagery layer with Esri's {z}/{y}/{x} template and no Google badge", () => {
+    render(<MapView {...baseProps} locations={[]} tileLayerType="esri_satellite" />);
+
+    // Matched on the whole template, not a host substring, which CodeQL flags (SCRUM-497).
+    const layer = createdTileLayers.find((candidate) => candidate.url === ESRI_TILE_URL)!;
+    expect(layer.kind).toBe('xyz');
+    expect(layer.url).toBe(ESRI_TILE_URL);
+    expect(new URL(ESRI_TILE_URL).hostname).toBe('server.arcgisonline.com');
+    expect(ESRI_TILE_URL.endsWith('/tile/{z}/{y}/{x}')).toBe(true);
+    expect(layer.options?.crossOrigin).toBe(true);
+    expect(layer.options?.attribution).toContain('Esri');
+    // The badge is Google's requirement; Esri's credit sits in the Leaflet attribution line.
+    expect(screen.queryByTestId('google-maps-badge')).toBeNull();
   });
 });
 
