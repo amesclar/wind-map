@@ -89,7 +89,8 @@ export type WindDirDisplay = 'barb' | 'cardinal' | 'deg';
 /**
  * Base maps; `carto_dark` is the default (SCRUM-301), `paper_chart` the NOAA chart (SCRUM-203),
  * `chs_chart` the Canadian CHS chart (SCRUM-342) and `seamap` the Open Waters vector style
- * (SCRUM-206). The charts and Seamap are light sheets and must not be darkened.
+ * (SCRUM-206). The charts and Seamap are light sheets and must not be darkened. `esri_satellite`
+ * is the imagery base that may be exported (SCRUM-497).
  */
 export type MapTileLayer =
   | 'carto_dark'
@@ -98,7 +99,8 @@ export type MapTileLayer =
   | 'paper_chart'
   | 'chs_chart'
   | 'seamap'
-  | 'google_satellite';
+  | 'google_satellite'
+  | 'esri_satellite';
 
 /** GET /api/config. */
 export interface AppConfig {

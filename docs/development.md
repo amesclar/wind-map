@@ -174,7 +174,8 @@ cd frontend && npm run e2e:ui     # interactive runner while writing a spec
   any time of day instead of running out of hours after 23:00 UTC (SCRUM-397). Nothing reaches the
   network.
 - Specs live beside it: `map.spec.ts` (barbs, colour legend, forecast-hour redraw), `export.spec.ts`
-  (PNG download and name, OpenStreetMap range restriction, Google Satellite disabled),
+  (PNG download and name, OpenStreetMap range restriction, Google Satellite disabled, both modes on
+  Esri Satellite),
   `quota.spec.ts` (the 503 warning and its dismissal).
 - On failure Playwright keeps a trace and a screenshot under `frontend/test-results/`; the CI job
   `E2E (Playwright, chromium)` uploads them as `playwright-artifacts`. The job is non-blocking until

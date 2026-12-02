@@ -314,6 +314,20 @@ describe('MapView Seamap base (SCRUM-206)', () => {
   });
 });
 
+describe('MapView Esri base (SCRUM-497)', () => {
+  it("mounts one imagery layer with Esri's {z}/{y}/{x} template and no Google badge", () => {
+    render(<MapView {...baseProps} locations={[]} tileLayerType="esri_satellite" />);
+
+    const layer = createdTileLayers.find((candidate) => candidate.url?.includes('arcgisonline.com'))!;
+    expect(layer.kind).toBe('xyz');
+    expect(layer.url).toContain('/tile/{z}/{y}/{x}');
+    expect(layer.options?.crossOrigin).toBe(true);
+    expect(layer.options?.attribution).toContain('Esri');
+    // The badge is Google's requirement; Esri's credit sits in the Leaflet attribution line.
+    expect(screen.queryByTestId('google-maps-badge')).toBeNull();
+  });
+});
+
 describe('MapView container ref (SCRUM-283)', () => {
   it('keeps the ref callback stable across a re-render', () => {
     // A changing ref callback makes React detach and reattach the node on every render, and

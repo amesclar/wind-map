@@ -11,6 +11,9 @@ import {
   CHS_COVERAGE_NOTICE,
   CHS_NOTICE,
   CHS_TILE_CLASS,
+  ESRI_ATTRIBUTION_TEXT,
+  ESRI_MAX_ZOOM,
+  ESRI_TILE_URL,
   CHART_BOUNDS,
   CHART_COVERAGE_MAX_LAT,
   CHART_EDGE_NOTICE,
@@ -40,6 +43,8 @@ import {
   nonnaLayerConfig,
   isChartBase,
   isLightBase,
+  isLightTileLayer,
+  osmRangeExportBlockedReason,
   SEAMAP_ATTRIBUTION_TEXT,
   SEAMAP_MAX_NATIVE_ZOOM,
   SEAMAP_NOTICE,
@@ -94,6 +99,7 @@ describe('TILE_LAYER_NAMES (SCRUM-322, SCRUM-326)', () => {
       chs_chart: 'CHS',
       seamap: 'OpenWater',
       google_satellite: 'Satellite',
+      esri_satellite: 'Esri Satellite',
     });
     for (const layer of Object.keys(TILE_LAYER_NAMES) as (keyof typeof TILE_LAYER_NAMES)[]) {
       expect(tileLayerName(layer)).toBe(TILE_LAYER_NAMES[layer]);
@@ -106,9 +112,39 @@ describe('isLightBase (SCRUM-206)', () => {
     expect(isLightBase('paper_chart')).toBe(true);
     expect(isLightBase('chs_chart')).toBe(true);
     expect(isLightBase('seamap')).toBe(true);
-    for (const layer of ['carto_dark', 'google_satellite'] as const) {
+    for (const layer of ['carto_dark', 'google_satellite', 'esri_satellite'] as const) {
       expect(isLightBase(layer)).toBe(false);
     }
+  });
+});
+
+describe('Esri World Imagery base (SCRUM-497)', () => {
+  it("asks arcgisonline for the {z}/{y}/{x} imagery tiles and caps at zoom 19", () => {
+    const config = tileLayerConfig('esri_satellite');
+    if (config.kind !== 'xyz') throw new Error('the Esri base must be an xyz layer');
+
+    expect(config.url).toBe(ESRI_TILE_URL);
+    expect(config.url).toContain('server.arcgisonline.com');
+    // Esri's template orders y before x, unlike CARTO's and OpenStreetMap's.
+    expect(config.url.endsWith('/tile/{z}/{y}/{x}')).toBe(true);
+    expect(config.options.maxZoom).toBe(ESRI_MAX_ZOOM);
+    expect(ESRI_MAX_ZOOM).toBe(19);
+    // The export draws these tiles into a canvas, which needs CORS (measured `*` on 2026-12-02).
+    expect(config.options.crossOrigin).toBe(true);
+    expect(config.options.attribution).toContain('Esri');
+  });
+
+  it('credits Esri in the settings row and in the export footer', () => {
+    expect(TILE_LAYER_NAMES.esri_satellite).toBe('Esri Satellite');
+    expect(attributionText('esri_satellite')).toBe(ESRI_ATTRIBUTION_TEXT);
+    expect(attributionText('esri_satellite')).toContain('Tiles © Esri');
+  });
+
+  it('stays dark and exportable, unlike the OpenStreetMap bases', () => {
+    expect(isLightBase('esri_satellite')).toBe(false);
+    expect(isLightTileLayer('esri_satellite')).toBe(false);
+    // Both export modes stay open: no range-export restriction is registered for this base.
+    expect(osmRangeExportBlockedReason('esri_satellite')).toBeUndefined();
   });
 });
 
