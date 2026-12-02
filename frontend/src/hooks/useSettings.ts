@@ -29,6 +29,7 @@ const parseCurrents = (stored: string | null) => stored === 'true'; // default o
 const parseWaves = (stored: string | null) => stored === 'true'; // default off (SCRUM-234)
 const parseSeamarks = (stored: string | null) => stored === 'true'; // default off (SCRUM-175)
 const parseBcDepth = (stored: string | null) => stored === 'true'; // default off (SCRUM-205)
+const parseClouds = (stored: string | null) => stored === 'true'; // default off (SCRUM-499)
 
 /** Tile layer, CARTO API key and wind overlay visibility, persisted to localStorage. */
 export function useMapSettings() {
@@ -79,6 +80,8 @@ export function useMapSettings() {
     STORAGE_KEYS.bcDepth,
     parseBcDepth,
   );
+  // Satellite clouds (SCRUM-499): another request per view, so off unless asked for.
+  const [cloudsVisible, setCloudsVisible] = useLocalStorageState(STORAGE_KEYS.clouds, parseClouds);
 
   /** Saving a key switches to the CARTO layer; clearing it keeps the current layer. */
   const saveCartoApiKey = useCallback(
@@ -124,6 +127,8 @@ export function useMapSettings() {
     setSeamarksVisible,
     bcDepthVisible,
     setBcDepthVisible,
+    cloudsVisible,
+    setCloudsVisible,
     applyServerConfig,
   };
 }

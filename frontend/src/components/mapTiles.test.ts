@@ -11,6 +11,12 @@ import {
   CHS_COVERAGE_NOTICE,
   CHS_NOTICE,
   CHS_TILE_CLASS,
+  CLOUD_ATTRIBUTION_TEXT,
+  CLOUD_LAYERS,
+  CLOUD_OPACITY,
+  CLOUD_PANE,
+  CLOUD_URL,
+  cloudLayerConfig,
   ESRI_ATTRIBUTION_TEXT,
   ESRI_MAX_ZOOM,
   ESRI_TILE_URL,
@@ -232,6 +238,43 @@ describe('nonnaLayerConfig (SCRUM-205)', () => {
     expect(NONNA_NOTICE).toBe('Not for navigation');
     expect(NONNA_DERIVATIVE_NOTICE).toContain('Canadian Hydrographic Service');
     expect(NONNA_DERIVATIVE_NOTICE).toContain('does NOT constitute an endorsement');
+  });
+});
+
+describe('cloudLayerConfig (SCRUM-499)', () => {
+  const clouds = () => {
+    const config = cloudLayerConfig();
+    if (config.kind !== 'wms') throw new Error('the GOES clouds must be a WMS layer');
+    return config;
+  };
+
+  it('asks nowCOAST for the GOES longwave composite as WMS 1.3.0 in EPSG:3857', () => {
+    const { url, options } = clouds();
+    expect(url).toBe('https://nowcoast.noaa.gov/geoserver/ows');
+    expect(url).toBe(CLOUD_URL);
+    expect(options.layers).toBe('satellite:goes_longwave_imagery');
+    expect(options.layers).toBe(CLOUD_LAYERS);
+    expect(options.format).toBe('image/png');
+    expect(options.transparent).toBe(true);
+    // 1.3.0 sends `CRS=`; without EPSG:3857 the service's 4326 default puts lat before lon.
+    expect(options.version).toBe('1.3.0');
+    expect(options.crs).toBe(L.CRS.EPSG3857);
+    expect(options.crossOrigin).toBe(true);
+    expect(options.maxZoom).toBe(19);
+  });
+
+  it('stacks above the charts and under the depth shading, the aids and the wind layers', () => {
+    const { options } = clouds();
+    expect(options.pane).toBe(CLOUD_PANE);
+    expect(CLOUD_PANE).not.toBe(NONNA_PANE);
+    expect(CLOUD_PANE).not.toBe(SEAMARK_PANE);
+    // An opaque greyscale answer, so it is drawn lighter than full strength (measured 2026-12-02).
+    expect(options.opacity).toBe(CLOUD_OPACITY);
+    expect(CLOUD_OPACITY).toBeLessThan(1);
+  });
+
+  it('credits NOAA nowCOAST for the settings row and the export footer', () => {
+    expect(CLOUD_ATTRIBUTION_TEXT).toBe('Satellite clouds © NOAA nowCOAST');
   });
 });
 

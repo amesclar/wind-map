@@ -6,7 +6,7 @@ The core rules say documentation moves with the code. These are the paths and th
   then its `+` implementation notes, each naming the ticket that added it. Keep that shape and exactly
   these titles, and keep each one on a single line so the documentation test can find it:
   - the request itself: `summary`, `weather data`, `map data`, `location`, `data presentation`;
-  - one section per feature: `ocean currents`, `ocean waves`, `tides in the pop-ups`, `nautical seamarks`, `nautical paper chart`, `CHS chart`, `Seamap base style`, `B.C. depth context`;
+  - one section per feature: `ocean currents`, `ocean waves`, `tides in the pop-ups`, `nautical seamarks`, `nautical paper chart`, `CHS chart`, `Seamap base style`, `B.C. depth context`, `satellite clouds`;
   - the cross-cutting sections: `data persistence`, `units`, `ui design`, `containerization`, `quality and security checks`, `access control`, `database replication`, `cloud infrastructure`, `self-hosted Open-Meteo fallback`, `deployment`, `deployment trigger`, `versioning`, `git and code layout`, `testing and documentation`, `performance`.
 
   A new capability gets its own section in the matching group, not a new top-level group, and `pytest

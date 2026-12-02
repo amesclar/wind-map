@@ -10,7 +10,7 @@ import leaflet, {
   markerAt,
   resetLeafletMock,
 } from '../test/leafletMock';
-import { CHART_MIN_ZOOM, CHART_PANE, ESRI_TILE_URL, NONNA_PANE } from './mapTiles';
+import { CHART_MIN_ZOOM, CHART_PANE, CLOUD_PANE, ESRI_TILE_URL, NONNA_PANE } from './mapTiles';
 import * as api from '../api/client';
 
 vi.mock('leaflet', () => import('../test/leafletMock'));
@@ -175,6 +175,61 @@ describe('MapView B.C. depth overlay (SCRUM-205)', () => {
 
     await new Promise((r) => setTimeout(r, 0));
     expect(nonnaCalls()).toHaveLength(0);
+  });
+});
+
+describe('MapView satellite clouds overlay (SCRUM-499)', () => {
+  const cloudCalls = () =>
+    leaflet.tileLayer.wms.mock.calls.filter(
+      ([, options]) => (options as { pane?: string } | undefined)?.pane === CLOUD_PANE,
+    );
+
+  it('draws the GOES WMS in its own pane above the chart and below the aids, and removes it', async () => {
+    vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
+    const { rerender } = render(<MapView {...baseProps} locations={[]} cloudsVisible />);
+
+    await waitFor(() => expect(cloudCalls()).toHaveLength(1));
+    expect(cloudCalls()[0][0]).toBe('https://nowcoast.noaa.gov/geoserver/ows');
+    expect((cloudCalls()[0][1] as { layers?: string }).layers).toBe('satellite:goes_longwave_imagery');
+
+    const pane = currentMap().panes[CLOUD_PANE];
+    expect(pane.style.zIndex).toBe('207');
+    expect(pane.style.pointerEvents).toBe('none');
+
+    const layer = leaflet.tileLayer.wms.mock.results[leaflet.tileLayer.wms.mock.calls.indexOf(cloudCalls()[0])]
+      .value as { remove: ReturnType<typeof vi.fn> };
+
+    rerender(<MapView {...baseProps} locations={[]} cloudsVisible={false} />);
+    await waitFor(() => expect(layer.remove).toHaveBeenCalled());
+  });
+
+  it('adds no cloud layer when it is off', async () => {
+    vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
+    render(<MapView {...baseProps} locations={[]} />);
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cloudCalls()).toHaveLength(0);
+  });
+
+  it('logs one clear error on a failed tile and leaves the map usable', async () => {
+    vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<MapView {...baseProps} locations={[]} cloudsVisible />);
+      await waitFor(() => expect(cloudCalls()).toHaveLength(1));
+
+      const layer = createdTileLayers.find((created) => created.options?.pane === CLOUD_PANE)!;
+      layer.fire('tileerror');
+      layer.fire('tileerror');
+
+      const cloudErrors = error.mock.calls.filter((call) => String(call[0]).includes('NOAA GOES'));
+      expect(cloudErrors).toHaveLength(1);
+      expect(String(cloudErrors[0][0])).toContain('could not be loaded');
+      // The map and its base layer are untouched, so a broken service is not a broken app.
+      expect(screen.getByTestId('map-canvas')).toBeTruthy();
+    } finally {
+      error.mockRestore();
+    }
   });
 });
 

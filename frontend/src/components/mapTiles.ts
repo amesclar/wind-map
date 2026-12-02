@@ -59,6 +59,12 @@ export {
   seamapLayerConfig,
 } from './mapChartSources';
 export {
+  CLOUD_ATTRIBUTION_TEXT,
+  CLOUD_LAYERS,
+  CLOUD_OPACITY,
+  CLOUD_PANE,
+  CLOUD_URL,
+  cloudLayerConfig,
   NONNA_ATTRIBUTION_TEXT,
   NONNA_DERIVATIVE_NOTICE,
   NONNA_LAYERS,

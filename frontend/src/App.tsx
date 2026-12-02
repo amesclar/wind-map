@@ -140,6 +140,7 @@ export const App: React.FC = () => {
     windOverlayVisible: mapSettings.windOverlayVisible,
     windColorOverlayVisible: mapSettings.windColorOverlayVisible,
     bcDepthVisible: mapSettings.bcDepthVisible,
+    cloudsVisible: mapSettings.cloudsVisible,
     seamarksVisible: mapSettings.seamarksVisible,
     wavesVisible: mapSettings.wavesVisible,
     weatherLoading: allWeather.loading,
@@ -345,6 +346,7 @@ export const App: React.FC = () => {
             wavesVisible={mapSettings.wavesVisible}
             seamarksVisible={mapSettings.seamarksVisible}
             bcDepthVisible={mapSettings.bcDepthVisible}
+            cloudsVisible={mapSettings.cloudsVisible}
             selectedGridPoint={selectedGridPoint}
             onGridPointSelect={handleGridPointSelect}
             unitSystem={units.unitSystem}

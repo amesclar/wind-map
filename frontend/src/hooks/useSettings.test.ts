@@ -82,6 +82,22 @@ describe('useMapSettings (SCRUM-92)', () => {
     expect(renderHook(() => useMapSettings()).result.current.bcDepthVisible).toBe(false);
   });
 
+  it('keeps satellite clouds off unless they were turned on (SCRUM-499)', () => {
+    const off = renderHook(() => useMapSettings());
+    expect(off.result.current.cloudsVisible).toBe(false);
+
+    act(() => off.result.current.setCloudsVisible(true));
+    expect(localStorage.getItem(STORAGE_KEYS.clouds)).toBe('true');
+
+    const restored = renderHook(() => useMapSettings());
+    expect(restored.result.current.cloudsVisible).toBe(true);
+  });
+
+  it('falls back to off for a stored clouds value that is not a boolean (SCRUM-499)', () => {
+    localStorage.setItem(STORAGE_KEYS.clouds, 'yes');
+    expect(renderHook(() => useMapSettings()).result.current.cloudsVisible).toBe(false);
+  });
+
   it('restores the paper chart, and a server CARTO key does not take it away (SCRUM-203)', () => {
     localStorage.setItem(STORAGE_KEYS.tileLayer, 'paper_chart');
     const { result } = renderHook(() => useMapSettings());

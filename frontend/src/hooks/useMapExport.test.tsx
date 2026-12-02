@@ -38,6 +38,7 @@ function settings(overrides: Partial<MapExportSettings> = {}): MapExportSettings
     windOverlayVisible: true,
     windColorOverlayVisible: false,
     bcDepthVisible: false,
+    cloudsVisible: false,
     seamarksVisible: false,
     wavesVisible: false,
     weatherLoading: false,

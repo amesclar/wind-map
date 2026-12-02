@@ -31,6 +31,7 @@ export const STORAGE_KEYS = {
   waterWavesVisible: 'water_waves_visible',
   seamarks: 'map_seamarks_visible',
   bcDepth: 'nonna_bc_visible',
+  clouds: 'map_satellite_clouds_visible',
   unitSystem: 'unit_system',
   speedUnit: 'speed_unit',
   dirDisplay: 'dir_display',

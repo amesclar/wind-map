@@ -43,6 +43,9 @@ interface MapSettingsModalProps {
   /** CHS NONNA bathymetry for B.C. waters (SCRUM-205), off by default. */
   bcDepthVisible: boolean;
   onToggleBcDepth: (visible: boolean) => void;
+  /** NOAA GOES infrared clouds over any base (SCRUM-499), off by default. */
+  cloudsVisible?: boolean;
+  onToggleClouds?: (visible: boolean) => void;
 }
 
 export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
@@ -67,6 +70,8 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
   onToggleSeamarks,
   bcDepthVisible,
   onToggleBcDepth,
+  cloudsVisible = false,
+  onToggleClouds = () => {},
 }) => {
   const light = isLightTileLayer(tileLayer);
   const theme = light ? LIGHT_THEME : DARK_THEME;
@@ -137,6 +142,8 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                   onToggleSeamarks,
                   bcDepthVisible,
                   onToggleBcDepth,
+                  cloudsVisible,
+                  onToggleClouds,
                   chartBase,
                 }}
                 theme={theme}
