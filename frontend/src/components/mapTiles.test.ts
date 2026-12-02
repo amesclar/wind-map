@@ -124,7 +124,8 @@ describe('Esri World Imagery base (SCRUM-497)', () => {
     if (config.kind !== 'xyz') throw new Error('the Esri base must be an xyz layer');
 
     expect(config.url).toBe(ESRI_TILE_URL);
-    expect(config.url).toContain('server.arcgisonline.com');
+    // CodeQL reads a substring host test as incomplete URL sanitisation (SCRUM-497), so parse it.
+    expect(new URL(config.url).hostname).toBe('server.arcgisonline.com');
     // Esri's template orders y before x, unlike CARTO's and OpenStreetMap's.
     expect(config.url.endsWith('/tile/{z}/{y}/{x}')).toBe(true);
     expect(config.options.maxZoom).toBe(ESRI_MAX_ZOOM);
