@@ -203,6 +203,24 @@ describe('MapView satellite clouds overlay (SCRUM-499)', () => {
     await waitFor(() => expect(layer.remove).toHaveBeenCalled());
   });
 
+  it('shades a light base instead of fading it, and switches when the base changes (SCRUM-499)', async () => {
+    vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
+    const { rerender } = render(
+      <MapView {...baseProps} locations={[]} tileLayerType="paper_chart" cloudsVisible />,
+    );
+
+    await waitFor(() => expect(cloudCalls()).toHaveLength(1));
+    const light = cloudCalls()[0][1] as { className?: string; opacity?: number };
+    expect(light.className).toBe('cloud-tiles-multiply');
+    expect(light.opacity).toBe(0.8);
+
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" cloudsVisible />);
+    await waitFor(() => expect(cloudCalls()).toHaveLength(2));
+    const dark = cloudCalls()[1][1] as { className?: string; opacity?: number };
+    expect(dark.className).toBeUndefined();
+    expect(dark.opacity).toBe(0.6);
+  });
+
   it('adds no cloud layer when it is off', async () => {
     vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
     render(<MapView {...baseProps} locations={[]} />);

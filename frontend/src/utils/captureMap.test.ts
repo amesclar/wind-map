@@ -24,6 +24,7 @@ function fakeContext() {
     save: vi.fn(),
     restore: vi.fn(),
     globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
     filter: 'none',
     beginPath: vi.fn(),
     moveTo: vi.fn(),
@@ -154,6 +155,47 @@ describe('tiles (SCRUM-116)', () => {
     drawTiles(ctx as unknown as CanvasRenderingContext2D, tiles, 1);
     // Pane order decides paint order: seamarks land on top of the base map.
     expect(ctx.drawImage.mock.calls.map((call: unknown[]) => call[0])).toEqual([baseTile, seamarkTile]);
+  });
+
+  it('carries a layer fade and multiply into the image (SCRUM-499)', () => {
+    const container = document.createElement('div');
+    const layer = document.createElement('div');
+    layer.className = 'leaflet-layer cloud-tiles-multiply';
+    layer.style.opacity = '0.8';
+    container.appendChild(layer);
+    const image = document.createElement('img');
+    image.className = 'leaflet-tile';
+    Object.defineProperty(image, 'complete', { value: true });
+    Object.defineProperty(image, 'naturalWidth', { value: 256 });
+    image.getBoundingClientRect = () => ({ left: 0, top: 0, width: 256, height: 256 }) as DOMRect;
+    layer.appendChild(image);
+
+    const [tile] = collectTiles(container);
+    expect(tile.opacity).toBe(0.8);
+    expect(tile.multiply).toBe(true);
+
+    drawTiles(ctx as unknown as CanvasRenderingContext2D, [tile], 1);
+    // Without these the clouds and NONNA would land on the paper solid and hide the base map.
+    expect(ctx.globalAlpha).toBe(0.8);
+    expect(ctx.globalCompositeOperation).toBe('multiply');
+  });
+
+  it('draws a plain layer at full strength', () => {
+    const container = document.createElement('div');
+    const image = document.createElement('img');
+    image.className = 'leaflet-tile';
+    Object.defineProperty(image, 'complete', { value: true });
+    Object.defineProperty(image, 'naturalWidth', { value: 256 });
+    image.getBoundingClientRect = () => ({ left: 0, top: 0, width: 256, height: 256 }) as DOMRect;
+    container.appendChild(image);
+
+    const [tile] = collectTiles(container);
+    expect(tile.opacity).toBe(1);
+    expect(tile.multiply).toBe(false);
+
+    drawTiles(ctx as unknown as CanvasRenderingContext2D, [tile], 1);
+    expect(ctx.globalAlpha).toBe(1);
+    expect(ctx.globalCompositeOperation).toBe('source-over');
   });
 
   it('draws tiles at the capture scale and applies the dark filter where the layer has it', () => {

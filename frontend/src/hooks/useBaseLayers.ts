@@ -26,6 +26,7 @@ import {
   cloudLayerConfig,
   fetchGoogleSession,
   isChartBase,
+  isLightBase,
   nonnaLayerConfig,
   NONNA_PANE,
   seamarkLayerConfig,
@@ -328,6 +329,8 @@ export function useBaseLayers(
   // Satellite clouds (SCRUM-499): a NOAA nowCOAST WMS over whichever base map is showing, in its
   // own pane above the charts (205) and the edge rule (206) and under the depth shading (208). A
   // failed tile is reported once and the layer stays out of the way: the map under it still works.
+  // The light bases get the multiply treatment, so a light-grey cloud sheet is visible over them.
+  const lightBase = isLightBase(tileLayerType);
   useEffect(() => {
     if (!mapInstance || !cloudsVisible) return;
     if (!mapInstance.getPane(CLOUD_PANE)) {
@@ -336,7 +339,7 @@ export function useBaseLayers(
       // Tiles only paint here: clicks must still reach the map and the barbs.
       pane.style.pointerEvents = 'none';
     }
-    const config = cloudLayerConfig();
+    const config = cloudLayerConfig(lightBase);
     if (config.kind !== 'wms') return;
     const layer = L.tileLayer.wms(config.url, config.options);
     let reported = false;
@@ -350,7 +353,7 @@ export function useBaseLayers(
     return () => {
       layer.remove();
     };
-  }, [mapInstance, cloudsVisible]);
+  }, [mapInstance, cloudsVisible, lightBase]);
 
   // CHS NONNA bathymetry (SCRUM-205): its own pane above the chart and under the seamarks, so the
   // depth shading never covers the aids it gives context to, whichever toggle ran last.
