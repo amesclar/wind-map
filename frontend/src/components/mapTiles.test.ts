@@ -13,7 +13,9 @@ import {
   CHS_TILE_CLASS,
   CLOUD_ATTRIBUTION_TEXT,
   CLOUD_LAYERS,
-  CLOUD_OPACITY,
+  CLOUD_MULTIPLY_CLASS,
+  CLOUD_OPACITY_ON_DARK,
+  CLOUD_OPACITY_ON_LIGHT,
   CLOUD_PANE,
   CLOUD_URL,
   cloudLayerConfig,
@@ -242,8 +244,8 @@ describe('nonnaLayerConfig (SCRUM-205)', () => {
 });
 
 describe('cloudLayerConfig (SCRUM-499)', () => {
-  const clouds = () => {
-    const config = cloudLayerConfig();
+  const clouds = (lightBase = false) => {
+    const config = cloudLayerConfig(lightBase);
     if (config.kind !== 'wms') throw new Error('the GOES clouds must be a WMS layer');
     return config;
   };
@@ -268,9 +270,20 @@ describe('cloudLayerConfig (SCRUM-499)', () => {
     expect(options.pane).toBe(CLOUD_PANE);
     expect(CLOUD_PANE).not.toBe(NONNA_PANE);
     expect(CLOUD_PANE).not.toBe(SEAMARK_PANE);
-    // An opaque greyscale answer, so it is drawn lighter than full strength (measured 2026-12-02).
-    expect(options.opacity).toBe(CLOUD_OPACITY);
-    expect(CLOUD_OPACITY).toBeLessThan(1);
+  });
+
+  it('fades over the dark bases and shades the light ones, where a fade is invisible (SCRUM-499)', () => {
+    const dark = clouds();
+    expect(dark.options.opacity).toBe(CLOUD_OPACITY_ON_DARK);
+    expect(dark.options.className).toBeUndefined();
+
+    const light = clouds(true);
+    expect(light.options.opacity).toBe(CLOUD_OPACITY_ON_LIGHT);
+    expect(light.options.className).toBe(CLOUD_MULTIPLY_CLASS);
+    expect(CLOUD_MULTIPLY_CLASS).toBe('cloud-tiles-multiply');
+    // Measured: 0.45 over the paper chart changed its mean luminance from 211 to 199 with no cloud
+    // visible, so a light base gets a multiply instead of a stronger fade that would wash the ink.
+    expect(CLOUD_OPACITY_ON_LIGHT).toBeGreaterThan(CLOUD_OPACITY_ON_DARK);
   });
 
   it('credits NOAA nowCOAST for the settings row and the export footer', () => {

@@ -113,6 +113,14 @@ body {
 }
 
 
+/* Satellite clouds over a light base (SCRUM-499): the nowCOAST imagery is a light-grey sheet, so a
+   fade over a light map is invisible (measured: no change over the paper chart at 0.45) while a
+   heavy fade washes the ink out. Multiplying shades the map and shows the cloud field, and the
+   capture applies the same operation in canvas. */
+.cloud-tiles-multiply {
+  mix-blend-mode: multiply;
+}
+
 /* OpenStreetMap Dark Mode Filter (Keyless & Watermark-Free) */
 .osm-dark-tiles {
   filter: invert(100%) hue-rotate(185deg) brightness(92%) contrast(90%);

@@ -3,6 +3,7 @@
  * `captureMap.ts`). Chrome is filtered out, Leaflet's tiles leave the DOM for the capture and are
  * drawn from their loaded images instead.
  */
+import { CLOUD_MULTIPLY_CLASS } from '../components/mapTiles';
 import { loadingTileLayers, waitForVectorIdle } from './captureReadiness';
 
 /** The CSS filter `.osm-dark-tiles` puts on the keyless OSM layer. */
@@ -29,6 +30,26 @@ export interface TileFrame {
   height: number;
   /** The keyless OSM layer is darkened by a CSS filter that has to be applied while drawing. */
   dark: boolean;
+  /**
+   * The layer's own opacity, so an overlay's fade reaches the image (SCRUM-499). Leaflet puts it on
+   * the layer container, above the tile images; without this the clouds and NONNA drew solid.
+   */
+  opacity?: number;
+  /** The layer blends by multiply, the clouds over a light base (SCRUM-499). */
+  multiply?: boolean;
+}
+
+/**
+ * The tile layer's opacity: Leaflet sets it on the `.leaflet-layer` container rather than on each
+ * tile, and a container without one is fully opaque. A value jsdom cannot compute is opaque too.
+ */
+function layerOpacity(image: HTMLImageElement): number {
+  const layer = image.closest<HTMLElement>('.leaflet-layer');
+  if (!layer) return 1;
+  // Leaflet writes the value inline when it mounts the layer and whenever setOpacity runs; the
+  // computed style is the fallback for one applied from a stylesheet.
+  const opacity = Number.parseFloat(layer.style.opacity || getComputedStyle(layer).opacity);
+  return Number.isFinite(opacity) ? opacity : 1;
 }
 
 /** The tiles currently on screen, with where they sit in the container. */
@@ -47,6 +68,9 @@ export function collectTiles(container: HTMLElement): TileFrame[] {
         // Tiles fade in with an inline opacity; the export draws the loaded tiles as they end
         // up, so a tile captured mid-fade is not left half-transparent on paper.
         dark: Boolean(image.closest('.osm-dark-tiles')),
+        // The layer's own opacity and blend live on the container Leaflet creates for it (SCRUM-499).
+        opacity: layerOpacity(image),
+        multiply: Boolean(image.closest(`.${CLOUD_MULTIPLY_CLASS}`)),
       };
     })
     .filter((tile) => tile.width > 0 && tile.height > 0);
@@ -82,11 +106,16 @@ export async function waitForTiles(container: HTMLElement, timeoutMs = 5000): Pr
   await waitForVectorIdle(Math.max(0, deadline - Date.now()));
 }
 
-/** Paint the tiles under the overlay, applying the dark-map filter where the layer has it. */
+/**
+ * Paint the tiles under the overlay, applying the dark-map filter where the layer has it and each
+ * layer's own fade and blend, which the canvas does not inherit from the DOM (SCRUM-499).
+ */
 export function drawTiles(ctx: CanvasRenderingContext2D, tiles: TileFrame[], unit: number): void {
   for (const tile of tiles) {
     ctx.save();
     if (tile.dark) ctx.filter = DARK_TILE_FILTER;
+    ctx.globalAlpha = tile.opacity ?? 1;
+    if (tile.multiply) ctx.globalCompositeOperation = 'multiply';
     ctx.drawImage(tile.image, tile.x * unit, tile.y * unit, tile.width * unit, tile.height * unit);
     ctx.restore();
   }

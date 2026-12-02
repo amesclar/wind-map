@@ -107,14 +107,27 @@ export const CLOUD_ATTRIBUTION_TEXT = 'Satellite clouds © NOAA nowCOAST';
 export const CLOUD_PANE = 'cloudPane';
 /**
  * Every GetMap answer is opaque greyscale - measured 2026-12-02: no transparent pixel at all, and
- * luminance from 150 to 198 - so it is drawn lighter than full strength. Measured again on the
- * running app: composited over a real CARTO z10 tile (mean luminance 48) at 0.6 the base keeps 40 %
- * of its contrast and reads as a pale veil, at 0.45 it keeps 55 % and the coast still reads, while
- * the z12 paper chart keeps its soundings either way. The dark bases set the number.
+ * luminance 150-210 - so it needs a treatment, not full strength. Over a dark base the grey sheet
+ * is a visible veil at 0.6 (a real CARTO z10 tile, mean luminance 48, becomes 132 and keeps 40 % of
+ * its contrast). Over a light base the same sheet is invisible: composited at 0.45 on the z12 paper
+ * chart (mean 211) the image does not change (199 against 211) and no cloud reads, while at 0.9 the
+ * chart is washed out. Light bases therefore get `multiply` (`CLOUD_MULTIPLY_CLASS`), where a
+ * light-grey cloud darkens the map and leaves its ink legible.
  */
-export const CLOUD_OPACITY = 0.45;
-/** The clouds never request a time dimension: nowCOAST serves the latest composite by default. */
-export function cloudLayerConfig(): TileLayerConfig {
+export const CLOUD_OPACITY_ON_DARK = 0.6;
+export const CLOUD_OPACITY_ON_LIGHT = 0.8;
+/**
+ * The class that makes a light base shade rather than fade: the imagery is a light-grey sheet, so
+ * multiplying it dims the map by 60-80 % of the cloud's value and the cloud field reads as shading,
+ * while every label, sounding and contour keeps its contrast. The capture repeats it in canvas.
+ */
+export const CLOUD_MULTIPLY_CLASS = 'cloud-tiles-multiply';
+/**
+ * The clouds never request a time dimension: nowCOAST serves the latest composite by default.
+ * `lightBase` picks the treatment: a plain fade over the dark bases, `multiply` over the charts,
+ * OSM Light and any future light sheet, where a fade cannot be seen at all.
+ */
+export function cloudLayerConfig(lightBase = false): TileLayerConfig {
   return {
     kind: 'wms',
     url: CLOUD_URL,
@@ -127,7 +140,8 @@ export function cloudLayerConfig(): TileLayerConfig {
       crs: L.CRS.EPSG3857,
       attribution: CLOUD_ATTRIBUTION,
       pane: CLOUD_PANE,
-      opacity: CLOUD_OPACITY,
+      opacity: lightBase ? CLOUD_OPACITY_ON_LIGHT : CLOUD_OPACITY_ON_DARK,
+      ...(lightBase ? { className: CLOUD_MULTIPLY_CLASS } : {}),
       crossOrigin: true,
       maxZoom: 19,
     },

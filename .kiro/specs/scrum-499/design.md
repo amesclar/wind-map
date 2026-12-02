@@ -35,8 +35,9 @@ The layer is another entry in the overlay module, mounted by `useBaseLayers` in 
 
 The request is the one the spike measured: `GetMap` over the Salish Sea answers 200 `image/png`
 with `access-control-allow-origin: *`, so no proxy, no canvas tainting and no CSP edit. The answer
-is opaque greyscale at every pixel, so the layer is drawn at 0.6 for the base map and the wind
-field to read through.
+is opaque greyscale at every pixel, so the layer is faded at 0.6 over the dark bases and multiplied
+at 0.8 over the light ones, where a fade moves the map too little to see; the capture repeats both
+so an export matches the screen.
 
 ## Correctness properties
 
