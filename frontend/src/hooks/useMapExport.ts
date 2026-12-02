@@ -60,6 +60,8 @@ export interface MapExportSettings {
   windColorOverlayVisible: boolean;
   /** CHS NONNA depth overlay on: the exported footer credits CHS (SCRUM-205). */
   bcDepthVisible: boolean;
+  /** Satellite clouds on: the exported footer credits NOAA nowCOAST (SCRUM-499). */
+  cloudsVisible: boolean;
   /** Seamark overlay on: the exported footer credits OpenSeaMap (SCRUM-175). */
   seamarksVisible: boolean;
   /** Wave layer on: the exported footer credits the Marine source (SCRUM-234). */
@@ -86,6 +88,7 @@ export function useMapExport({
   windOverlayVisible,
   windColorOverlayVisible,
   bcDepthVisible,
+  cloudsVisible,
   seamarksVisible,
   wavesVisible,
   weatherLoading,
@@ -162,6 +165,7 @@ export function useMapExport({
         speedUnit,
         attribution: attributionText(tileLayer),
         bcDepth: bcDepthVisible,
+        clouds: cloudsVisible,
         // The chart draws its own aids, so the credit goes with the hidden overlay (SCRUM-214).
         seamarks: seamarksShownFor(tileLayer, seamarksVisible),
         waves: wavesVisible,
@@ -183,6 +187,7 @@ export function useMapExport({
       tileLayer,
       windColorOverlayVisible,
       bcDepthVisible,
+      cloudsVisible,
       seamarksVisible,
       wavesVisible,
     ],

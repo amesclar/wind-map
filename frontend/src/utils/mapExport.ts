@@ -5,6 +5,7 @@
  * without a canvas or a browser.
  */
 import {
+  CLOUD_ATTRIBUTION_TEXT,
   NONNA_ATTRIBUTION_TEXT,
   NONNA_NOTICE,
   SEAMARK_ATTRIBUTION_TEXT,
@@ -64,6 +65,8 @@ export interface ExportFooterInput {
   attribution: string;
   /** CHS NONNA depth overlay on: its credit and notice join the footer (SCRUM-205). */
   bcDepth?: boolean;
+  /** Satellite clouds on: the NOAA nowCOAST credit joins the footer (SCRUM-499). */
+  clouds?: boolean;
   /** Seamark overlay on: its credit and the not-for-navigation notice join the footer (SCRUM-175). */
   seamarks?: boolean;
   /** Wave layer on: the Marine data credit joins the footer (SCRUM-234). */
@@ -80,15 +83,17 @@ export function buildExportFooter({
   speedUnit,
   attribution,
   bcDepth = false,
+  clouds = false,
   seamarks = false,
   waves = false,
   version,
 }: ExportFooterInput): string {
   const temperature = unitSystem === 'imperial' ? '°F' : '°C';
+  const cloudCredit = clouds ? ` · ${CLOUD_ATTRIBUTION_TEXT}` : '';
   const depthCredit = bcDepth ? ` · ${NONNA_ATTRIBUTION_TEXT} · ${NONNA_NOTICE}` : '';
   const seamarkCredit = seamarks ? ` · ${SEAMARK_ATTRIBUTION_TEXT} · ${SEAMARK_NOTICE}` : '';
   const waveCredit = waves ? ` · ${WAVE_ATTRIBUTION_TEXT}` : '';
-  return `Units: ${SPEED_UNIT_LABEL[speedUnit]}, ${temperature} · ${attribution}${depthCredit}${seamarkCredit}${waveCredit} · Wind Map v${version}`;
+  return `Units: ${SPEED_UNIT_LABEL[speedUnit]}, ${temperature} · ${attribution}${cloudCredit}${depthCredit}${seamarkCredit}${waveCredit} · Wind Map v${version}`;
 }
 
 export type ExportExtension = 'png' | 'jpeg' | 'pdf';

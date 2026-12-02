@@ -47,6 +47,8 @@ interface MapViewProps {
   seamarksVisible?: boolean;
   /** CHS NONNA bathymetry for B.C. waters (SCRUM-205); off unless turned on. */
   bcDepthVisible?: boolean;
+  /** NOAA GOES infrared clouds over any base map (SCRUM-499); off unless turned on. */
+  cloudsVisible?: boolean;
   /** Ocean-current chevrons (SCRUM-99); off unless turned on. */
   waterCurrentsVisible?: boolean;
   /** Ocean-wave arrows (SCRUM-234); off unless turned on. */
@@ -96,6 +98,7 @@ export const MapView: React.FC<MapViewProps> = ({
   wavesVisible = false,
   seamarksVisible = false,
   bcDepthVisible = false,
+  cloudsVisible = false,
   selectedGridPoint,
   onGridPointSelect,
   unitSystem = 'imperial',
@@ -131,7 +134,7 @@ export const MapView: React.FC<MapViewProps> = ({
   // SCRUM-275: the base map, the paper chart and its edge rule, the Seamap style, the seamarks and
   // the depth shading live in their own hook.
   const { chartBase, chartOutsideCoverage, chartStraddlesEdge, chartTilesFailed, retryChart, baseTilesFailed, retryBase } =
-    useBaseLayers(mapInstance, { tileLayerType, cartoApiKey, seamarksShown, bcDepthVisible });
+    useBaseLayers(mapInstance, { tileLayerType, cartoApiKey, seamarksShown, bcDepthVisible, cloudsVisible });
 
   // SCRUM-211: a saved location draws its own labelled barb, so the grid steps aside for it. Kept
   // memoised because the overlay rebuilds its icons whenever this identity changes.

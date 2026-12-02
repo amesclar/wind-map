@@ -87,6 +87,50 @@ export const NONNA_MIN_ZOOM = 8;
 /** NONNA 10 is published to z12; above that the z12 tiles upscale instead of coming back blank. */
 export const NONNA_MAX_NATIVE_ZOOM = 12;
 
+/**
+ * NOAA GOES infrared clouds (SCRUM-499): the opt-in weather overlay the SCRUM-498 spike recommended.
+ * nowCOAST is keyless and its imagery is public domain, so there is no banner, notice or export
+ * restriction to carry. Measured 2026-12-02: a GetMap over the Salish Sea answers 200 `image/png`
+ * with `access-control-allow-origin: *` and `cache-control: max-age=600`, so no proxy is needed and
+ * the canvas export can capture the tiles.
+ */
+export const CLOUD_URL = 'https://nowcoast.noaa.gov/geoserver/ows';
+/** GOES-East and GOES-West longwave infrared (Band 14, 11.2 µm), a composite refreshed every 5 min. */
+export const CLOUD_LAYERS = 'satellite:goes_longwave_imagery';
+const CLOUD_ATTRIBUTION = '&copy; <a href="https://nowcoast.noaa.gov/">NOAA nowCOAST</a>';
+/** Plain-text credit for the exported footer and the settings row (attribution is requested). */
+export const CLOUD_ATTRIBUTION_TEXT = 'Satellite clouds © NOAA nowCOAST';
+/**
+ * Above the base tiles (200) and the charts (205) and below the depth shading (208), the aids (210)
+ * and the wind layers (250), so the clouds hide no navigation detail and no wind field.
+ */
+export const CLOUD_PANE = 'cloudPane';
+/**
+ * Every GetMap answer is opaque greyscale - measured 2026-12-02: no transparent pixel at all, and
+ * luminance from 150 to 198 - so it is drawn at 0.6 instead of covering the base map and the barbs.
+ */
+export const CLOUD_OPACITY = 0.6;
+/** The clouds never request a time dimension: nowCOAST serves the latest composite by default. */
+export function cloudLayerConfig(): TileLayerConfig {
+  return {
+    kind: 'wms',
+    url: CLOUD_URL,
+    options: {
+      layers: CLOUD_LAYERS,
+      format: 'image/png',
+      transparent: true,
+      // 1.3.0 sends `CRS=`; without EPSG:3857 the service's 4326 default puts lat before lon.
+      version: '1.3.0',
+      crs: L.CRS.EPSG3857,
+      attribution: CLOUD_ATTRIBUTION,
+      pane: CLOUD_PANE,
+      opacity: CLOUD_OPACITY,
+      crossOrigin: true,
+      maxZoom: 19,
+    },
+  };
+}
+
 /** WMS request for the CHS NONNA overlay, drawn at `NONNA_OPACITY` in its own pane. */
 export function nonnaLayerConfig(): TileLayerConfig {
   return {

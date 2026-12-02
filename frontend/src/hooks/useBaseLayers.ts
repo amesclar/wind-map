@@ -22,6 +22,8 @@ import {
   CHART_TILE_FAILURE_THRESHOLD,
   CHART_TILE_FAILURE_WINDOW_MS,
   CHS_BOUNDS,
+  CLOUD_PANE,
+  cloudLayerConfig,
   fetchGoogleSession,
   isChartBase,
   nonnaLayerConfig,
@@ -41,6 +43,8 @@ export interface BaseLayerOptions {
   /** The seamark overlay, already resolved for the base map (SCRUM-214). */
   seamarksShown: boolean;
   bcDepthVisible: boolean;
+  /** NOAA GOES infrared clouds (SCRUM-499), an overlay over any base map. */
+  cloudsVisible: boolean;
 }
 
 export interface BaseLayers {
@@ -62,7 +66,7 @@ export interface BaseLayers {
 
 export function useBaseLayers(
   mapInstance: L.Map | null,
-  { tileLayerType, cartoApiKey, seamarksShown, bcDepthVisible }: BaseLayerOptions,
+  { tileLayerType, cartoApiKey, seamarksShown, bcDepthVisible, cloudsVisible }: BaseLayerOptions,
 ): BaseLayers {
   const chartBase = isChartBase(tileLayerType);
   const [chartOutsideCoverage, setChartOutsideCoverage] = useState(false);
@@ -320,6 +324,33 @@ export function useBaseLayers(
       layer.remove();
     };
   }, [mapInstance, seamarksShown]);
+
+  // Satellite clouds (SCRUM-499): a NOAA nowCOAST WMS over whichever base map is showing, in its
+  // own pane above the charts (205) and the edge rule (206) and under the depth shading (208). A
+  // failed tile is reported once and the layer stays out of the way: the map under it still works.
+  useEffect(() => {
+    if (!mapInstance || !cloudsVisible) return;
+    if (!mapInstance.getPane(CLOUD_PANE)) {
+      const pane = mapInstance.createPane(CLOUD_PANE);
+      pane.style.zIndex = '207';
+      // Tiles only paint here: clicks must still reach the map and the barbs.
+      pane.style.pointerEvents = 'none';
+    }
+    const config = cloudLayerConfig();
+    if (config.kind !== 'wms') return;
+    const layer = L.tileLayer.wms(config.url, config.options);
+    let reported = false;
+    layer.on('tileerror', (err: L.LeafletEvent) => {
+      // One line per mount: a service outage fails every tile, and the console is not a log file.
+      if (reported) return;
+      reported = true;
+      console.error('The NOAA GOES cloud layer could not be loaded:', err);
+    });
+    layer.addTo(mapInstance);
+    return () => {
+      layer.remove();
+    };
+  }, [mapInstance, cloudsVisible]);
 
   // CHS NONNA bathymetry (SCRUM-205): its own pane above the chart and under the seamarks, so the
   // depth shading never covers the aids it gives context to, whichever toggle ran last.
