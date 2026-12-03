@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2'><path d='M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2'/></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- A phone can add the map to its home screen, and the browser chrome follows the dark
+         map instead of a white bar (SCRUM-523). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0d1117" />
+    <!-- The map's first tiles are CARTO's, on the default base and under every chart, so the
+         connection is opened while the bundle parses (SCRUM-525). `crossorigin` matches the CORS
+         request every tile layer makes; the two fallback origins only get a DNS lookup. -->
+    <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />
+    <link rel="dns-prefetch" href="https://server.arcgisonline.com" />
+    <link rel="dns-prefetch" href="https://tile.openstreetmap.org" />
     <title>Wind Map - Weather & Wind Predictions</title>
     <!-- Leaflet's CSS is imported in src/main.tsx and bundled: a CDN <link> is blocked by the CSP. -->
   </head>

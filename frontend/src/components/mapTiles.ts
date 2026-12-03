@@ -280,3 +280,13 @@ export function tileLayerConfig(
       };
   }
 }
+
+/**
+ * Standard-resolution tiles for a metered or slow link (SCRUM-520): the `{r}` placeholder asks
+ * CARTO for the retina sheet, four times the pixels, and a phone on Save-Data or 2G cannot use
+ * them. Only an xyz layer has the placeholder, so every other config is returned unchanged.
+ */
+export function withoutRetina(config: TileLayerConfig): TileLayerConfig {
+  if (config.kind !== 'xyz' || !config.url.includes('{r}')) return config;
+  return { ...config, url: config.url.replace('{r}', '') };
+}

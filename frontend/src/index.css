@@ -42,6 +42,10 @@ body {
   -webkit-user-select: none;
   user-select: none;
   overflow: hidden;
+  /* A notch at the top would cover the navbar, and iOS paints a grey box over every tapped
+     control (SCRUM-521). The shell starts below the notch and the highlight is dropped. */
+  padding-top: env(safe-area-inset-top, 0px);
+  -webkit-tap-highlight-color: transparent;
 }
 
 @theme {
@@ -134,5 +138,18 @@ body {
    push the strip up (via --drawer-height) is gone (SCRUM-126), so the offset is fixed. Mirrors
    LEGEND_BOTTOM_PX. */
 .wind-color-legend {
-  bottom: 24px;
+  /* The home indicator would cover the legend on a phone (SCRUM-521). */
+  bottom: max(24px, env(safe-area-inset-bottom, 0px));
+}
+
+/* A finger needs a 44 px target, while a mouse keeps the compact 28 px zoom control
+   (SCRUM-521). Mirrors the w-7 and h-7 sizes on the control and its two buttons. */
+@media (pointer: coarse) {
+  .zoom-control {
+    width: 44px;
+  }
+
+  .zoom-control button {
+    height: 44px;
+  }
 }

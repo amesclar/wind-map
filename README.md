@@ -85,7 +85,7 @@ wind-map/
     │   │                        # MapSettingsLayers, mapSettingsSchema, mapSettingsControls,
     │   │                        # mapSettingsTheme), AppDialogs (the five dialogs App opens), PreferencesModal,
     │   │                        # FeedbackModal with FeedbackAttachments (the drop zone),
-    │   │                        # QuotaWarningDialog,
+    │   │                        # QuotaWarningDialog, OfflineNotice (the offline bar, SCRUM-522),
     │   │                        # mapTiles.ts (the base-map table), mapChartSources.ts (NOAA, CHS and Seamap),
     │   │                        # mapOverlays.ts (seamarks and NONNA depth), mapGoogle.ts (the satellite
     │   │                        # session) and seamapLayer.ts (the lazily imported MapLibre style)
@@ -95,11 +95,13 @@ wind-map/
     │   │                        # useForecast.ts (useAllWeather), useWindGrid.ts, useCurrentGrid.ts (240 h
     │   │                        # guard, abort, silent failure), useWaveGrid.ts, useMapExport.ts (capture &
     │   │                        # ranges), useBaseLayers.ts (bases, chart, seamarks & depth), useDataRefresh.ts,
-    │   │                        # useModelAvailability.ts, useFeedbackAttachments.ts (the feedback drop zone),
+    │   │                        # useModelAvailability.ts, useSlowLink.ts (Save-Data and 2G, SCRUM-520),
+    │   │                        # useFeedbackAttachments.ts (the feedback drop zone),
     │   │                        # useBodyScrollLock.ts (pins the page while a dialog is open),
     │   │                        # useVisualViewport.ts (the shell fills the visible window, SCRUM-393),
     │   │                        # useWindowScrollPin.ts (holds the page at the top around the dialog, SCRUM-404),
-    │   │                        # useLocalStorageState.ts, useLatest.ts
+    │   │                        # useLocalStorageState.ts, useLatest.ts, useOnline.ts (the browser's
+    │   │                        # online state, SCRUM-522)
     │   ├── api/                 # Typed API client (one request() helper, ApiError, quota parsing)
     │   ├── utils/               # units.ts (display formatting), forecastWindow.ts (selector maths),
     │   │                        # mapExport.ts (image header/legend/name), captureMap.ts (composition),

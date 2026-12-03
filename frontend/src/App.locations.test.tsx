@@ -53,9 +53,10 @@ const seattleForecast = makeForecast(
 const [oak] = mockLocations;
 
 
-/** Open the Preferences pop-up from the navbar gear (SCRUM-107). */
-function openPreferences() {
+/** Open the Preferences pop-up from the navbar gear (SCRUM-107); its chunk loads on first open. */
+async function openPreferences() {
   fireEvent.click(screen.getByRole('button', { name: 'Preferences' }));
+  await screen.findByLabelText('Timezone');
 }
 
 
@@ -132,7 +133,7 @@ describe('App locations and preferences (SCRUM-92)', () => {
     await waitFor(() => expect(api.fetchAllWeather).toHaveBeenCalledWith('best_match', 'America/Los_Angeles', withSignal));
     vi.mocked(api.fetchAllWeather).mockClear();
 
-    openPreferences();
+    await openPreferences();
     fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'UTC' } });
 
     await waitFor(() => expect(api.fetchAllWeather).toHaveBeenCalledWith('best_match', 'UTC', withSignal));
@@ -143,7 +144,7 @@ describe('App locations and preferences (SCRUM-92)', () => {
     const L = vi.mocked((await import('leaflet')).default);
     render(<App />);
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
-    openPreferences(); // opening the modal re-renders App too
+    await openPreferences(); // opening the modal re-renders App too
     const markerCalls = L.marker.mock.calls.length;
 
     // Changing the direction display re-renders App (new handler identities) but changes
@@ -201,7 +202,7 @@ describe('App locations and preferences (SCRUM-92)', () => {
     render(<App />);
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)?.popupHtml).toContain('14 kt'));
 
-    openPreferences();
+    await openPreferences();
     fireEvent.click(screen.getByRole('radio', { name: '°C' }));
     // The temperature unit no longer changes the speed unit (SCRUM-107).
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)?.popupHtml).toContain('°C'));
@@ -228,7 +229,7 @@ describe('App locations and preferences (SCRUM-92)', () => {
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
     expect(screen.queryByLabelText('Timezone')).toBeNull();
 
-    openPreferences();
+    await openPreferences();
     expect(screen.getByLabelText('Timezone')).toBeTruthy();
     fireEvent.click(screen.getByText('Done'));
     expect(screen.queryByLabelText('Timezone')).toBeNull();

@@ -165,7 +165,9 @@ cd frontend && npm run e2e        # npm run build, then playwright test
 cd frontend && npm run e2e:ui     # interactive runner while writing a spec
 ```
 
-- `frontend/playwright.config.ts` starts `frontend/e2e/serve_app.py` through `e2e/serve_app.sh`
+- `frontend/playwright.config.ts` declares `permissions: []`: no spec needs a browser permission,
+  and the app's startup geolocation therefore takes its denied path every time (SCRUM-516). It
+  starts `frontend/e2e/serve_app.py` through `e2e/serve_app.sh`
   (which prefers the project's `.venv`). The script serves `frontend/dist` and the real API with
   uvicorn, on a throwaway SQLite database, with Open-Meteo replaced by an in-process stub
   (`e2e/open_meteo_stub.py`) whose hourly values rise with the hour so the redraw is observable.
@@ -196,8 +198,10 @@ cd frontend && npm run screenshot
 
 `frontend/scripts/screenshot.mjs` drives headless Chromium at 1600 x 814 against
 `http://localhost:5005`, presets the stored layer settings so the wind colour gradient and barbs are
-on (the gradient is off by default, SCRUM-124), waits for the grid response and for tiles to paint,
-then writes `docs/screenshot.png`. The container must be running
+on (the gradient is off by default, SCRUM-124), removes `navigator.geolocation` before the app starts
+so the capture never asks for the permission and frames the Oak Harbor fallback instead of waiting
+out the 4 s startup position (SCRUM-516), waits for the grid response and for tiles to paint, then
+writes `docs/screenshot.png`. The container must be running
 (`./scripts/rebuild-container.sh`) and Playwright's Chromium installed (`npx playwright install
 chromium`); the E2E suite needs both already. `SCREENSHOT_URL`, `SCREENSHOT_OUTPUT` and
 `SCREENSHOT_SETTLE_MS` override the defaults.

@@ -21,12 +21,43 @@ const html = readShell();
 
 describe('index.html', () => {
   it('loads every stylesheet and script from the app itself', () => {
-    const external = [...html.matchAll(/(?:href|src)="(https?:\/\/[^"]+)"/g)].map((match) => match[1]);
+    // Only stylesheets and scripts: the preconnect and dns-prefetch hints name other origins on
+    // purpose, and a regex over every href would read them as a blocked dependency (SCRUM-525).
+    const external = [
+      ...html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="(https?:\/\/[^"]+)"/g),
+      ...html.matchAll(/<script[^>]+src="(https?:\/\/[^"]+)"/g),
+    ].map((match) => match[1]);
 
     expect(external).toEqual([]);
   });
 
+  it('opens the tile connection before the map asks for a tile (SCRUM-525)', () => {
+    // CARTO is the default base and the substrate under every chart, so it gets a real connection;
+    // the two fallbacks only need their name resolved.
+    expect(html).toContain('<link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />');
+    expect(html).toContain('<link rel="dns-prefetch" href="https://server.arcgisonline.com" />');
+    expect(html).toContain('<link rel="dns-prefetch" href="https://tile.openstreetmap.org" />');
+  });
+
   it('keeps Leaflet out of the shell, since main.tsx imports its CSS', () => {
     expect(html).not.toContain('leaflet.css');
+  });
+
+  it('declares the web app manifest and the dark browser chrome (SCRUM-523)', () => {
+    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
+    expect(html).toContain('<meta name="theme-color" content="#0d1117" />');
+  });
+
+  it('ships a manifest that adds the map to a home screen (SCRUM-523)', () => {
+    const manifest = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'public', 'manifest.webmanifest'), 'utf8'),
+    );
+
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.start_url).toBe('/');
+    expect(manifest.theme_color).toBe('#0d1117');
+    // The icon is the favicon's own glyph, so the installed app is recognisable.
+    expect(existsSync(resolve(process.cwd(), 'public', 'icon.svg'))).toBe(true);
+    expect(manifest.icons[0].sizes).toBe('any');
   });
 });

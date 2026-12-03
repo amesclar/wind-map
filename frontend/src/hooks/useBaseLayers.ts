@@ -32,8 +32,10 @@ import {
   seamarkLayerConfig,
   SEAMARK_PANE,
   tileLayerConfig,
+  withoutRetina,
 } from '../components/mapTiles';
 import { createSeamapLayer, mountSeamapLayer, type SeamapLayer } from '../components/seamapLayer';
+import { useSlowLink } from './useSlowLink';
 
 /** The coverage box of the paper chart that is selected (SCRUM-342). */
 const chartBox = (layer: MapTileLayer) => (layer === 'chs_chart' ? CHS_BOUNDS : CHART_BOUNDS);
@@ -70,6 +72,15 @@ export function useBaseLayers(
   { tileLayerType, cartoApiKey, seamarksShown, bcDepthVisible, cloudsVisible }: BaseLayerOptions,
 ): BaseLayers {
   const chartBase = isChartBase(tileLayerType);
+  // A metered or slow link gets the standard tiles, never the retina `{r}` sheet (SCRUM-520).
+  const slowLink = useSlowLink();
+  const tiles = useCallback(
+    (layer: MapTileLayer, key = '', googleUrl = '') => {
+      const config = tileLayerConfig(layer, key, googleUrl);
+      return slowLink ? withoutRetina(config) : config;
+    },
+    [slowLink],
+  );
   const [chartOutsideCoverage, setChartOutsideCoverage] = useState(false);
   const [chartStraddlesEdge, setChartStraddlesEdge] = useState(false);
   const [chartTilesFailed, setChartTilesFailed] = useState(false);
@@ -136,7 +147,7 @@ export function useBaseLayers(
     // The dark substrate under the chart, Seamap and the satellite imagery. Only the chart's own
     // base is unwatched: that failure belongs to the chart notice (SCRUM-217, SCRUM-302).
     const mountSubstrate = (watch: boolean) => {
-      const substrate = tileLayerConfig('carto_dark', cartoApiKey);
+      const substrate = tiles('carto_dark', cartoApiKey);
       if (substrate.kind !== 'xyz') return;
       const layer = L.tileLayer(substrate.url, substrate.options);
       if (watch) {
@@ -160,7 +171,7 @@ export function useBaseLayers(
     if (isChartBase(tileLayerType)) {
       mountSubstrate(false);
       ensureChartPane();
-      const chart = tileLayerConfig(tileLayerType);
+      const chart = tiles(tileLayerType);
       if (chart.kind === 'wms') {
         const box = chartBox(tileLayerType);
         const chartLayer = L.tileLayer.wms(chart.url, {
@@ -201,7 +212,7 @@ export function useBaseLayers(
         layers.forEach((layer) => layer.remove());
       };
     } else if (tileLayerType === 'google_satellite') {
-      const substrate = tileLayerConfig('carto_dark', cartoApiKey);
+      const substrate = tiles('carto_dark', cartoApiKey);
       if (substrate.kind === 'xyz') {
         layers.push(L.tileLayer(substrate.url, substrate.options).addTo(mapInstance));
       }
@@ -210,7 +221,7 @@ export function useBaseLayers(
       void fetchGoogleSession()
         .then((session) => {
           if (disposed) return;
-          const conf = tileLayerConfig('google_satellite', '', session.tile_url);
+          const conf = tiles('google_satellite', '', session.tile_url);
           if (conf.kind === 'xyz' && conf.url) {
             googleLayer = L.tileLayer(conf.url, conf.options).addTo(mapInstance);
             layers.push(googleLayer);
@@ -225,7 +236,7 @@ export function useBaseLayers(
         layers.forEach((layer) => layer.remove());
       };
     } else {
-      const base = tileLayerConfig(tileLayerType, cartoApiKey);
+      const base = tiles(tileLayerType, cartoApiKey);
       if (base.kind === 'xyz') {
         const layer = L.tileLayer(base.url, base.options);
         layer.on('tileerror', baseWatch.error);
@@ -237,7 +248,7 @@ export function useBaseLayers(
     return () => {
       layers.forEach((layer) => layer.remove());
     };
-  }, [mapInstance, tileLayerType, cartoApiKey, chartRetryCount, baseRetryCount]);
+  }, [mapInstance, tileLayerType, cartoApiKey, chartRetryCount, baseRetryCount, tiles]);
 
   // The chart draws only inside the clip; outside it the substrate shows, which is accurate but
   // needs saying, because the service has no "no chart here" tile to speak for itself.

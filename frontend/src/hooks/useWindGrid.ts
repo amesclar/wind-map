@@ -25,6 +25,12 @@ export const MAX_GRID_DIM = 20;
  * the field mid-pan without paying for the fine grid twice.
  */
 export const PREVIEW_SPACING_PX = 160;
+
+/**
+ * A metered or slow link asks for fewer points (SCRUM-520): 120 px gives about two thirds of the
+ * barbs at 80 px, and the field reads the same because the model is coarser than either grid.
+ */
+export const SLOW_BARB_SPACING_PX = 120;
 /** A pan or zoom must last this long before the preview fires, so a flick costs one request. */
 export const PREVIEW_DELAY_MS = 350;
 /** The settle request waits out a burst of pans, so dragging across the map costs one request. */
@@ -84,6 +90,8 @@ export function useWindGrid(
   onError?: () => void,
   /** This app's own 429 stopped the request, with the wait it asked for (SCRUM-351). */
   onRateLimited?: (retryAfterSeconds: number | null) => void,
+  /** Barb spacing for this view: wider on a metered or slow link (SCRUM-520). */
+  spacing = BARB_SPACING_PX,
 ): GridWindPoint[] {
   const [points, setPoints] = useState<GridWindPoint[]>([]);
   const [loading, setLoading] = useState(false);
@@ -219,7 +227,7 @@ export function useWindGrid(
       if (settleTimer) clearTimeout(settleTimer);
       settleTimer = setTimeout(() => {
         settleTimer = null;
-        load(BARB_SPACING_PX, { preview: false, refresh: false });
+        load(spacing, { preview: false, refresh: false });
       }, SETTLE_DEBOUNCE_MS);
     };
 
@@ -275,7 +283,7 @@ export function useWindGrid(
 
     // The first view is fetched at once; only gesture-driven settles are debounced. Only this
     // request can carry the refresh click: a settle in the same effect must not repeat it.
-    load(BARB_SPACING_PX, { preview: false, refresh: refreshOnce });
+    load(spacing, { preview: false, refresh: refreshOnce });
 
     map.on('autopanstart', onAutoPanStart);
     map.on('dragstart', onDragStart);
@@ -296,7 +304,7 @@ export function useWindGrid(
       settleController?.abort();
       previewController?.abort();
     };
-  }, [map, model, enabled, validTime, onLoaded, onQuotaExhausted, refreshSeq, onError, onRateLimited]);
+  }, [map, model, enabled, validTime, onLoaded, onQuotaExhausted, refreshSeq, onError, onRateLimited, spacing]);
 
   return points;
 }

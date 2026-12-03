@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapView } from './MapView';
 import { WIND_COLOR_OPACITY_ON_CHART, WIND_COLOR_PANE } from './WindColorOverlay';
 import { makeLocation } from '../test/fixtures';
@@ -527,5 +527,20 @@ describe('base map failure notice (SCRUM-302)', () => {
     });
     expect(screen.getByTestId('chart-tile-error-notice')).toBeTruthy();
     expect(screen.queryByTestId('base-tile-error-notice')).toBeNull();
+  });
+});
+
+describe('MapView on a metered or slow link (SCRUM-520)', () => {
+  afterEach(() => {
+    delete (navigator as { connection?: unknown }).connection;
+  });
+
+  it('asks for standard CARTO tiles when Save-Data is on', () => {
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true });
+
+    render(<MapView {...baseProps} locations={[]} />);
+
+    const base = createdTileLayers.find((layer) => layer.url?.includes('cartocdn'))!;
+    expect(base.url).toBe('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png');
   });
 });

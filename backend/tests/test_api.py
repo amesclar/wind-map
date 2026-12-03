@@ -138,6 +138,110 @@ def test_weather_for_unknown_location_is_404(client, open_meteo):
     assert open_meteo.call_count == 0
 
 
+# ---------------------------------------------------------------------------
+# SCRUM-519: a weather body can be revalidated instead of downloaded again
+# ---------------------------------------------------------------------------
+
+GRID_PARAMS = {
+    "min_lat": 47.0,
+    "max_lat": 49.0,
+    "min_lon": -123.0,
+    "max_lon": -121.0,
+    "cols": 2,
+    "rows": 2,
+}
+
+
+def test_a_weather_response_carries_an_etag_and_revalidates(client, open_meteo):
+    """A grid body is revalidated with one round trip instead of re-downloaded (SCRUM-519)."""
+    from factories import grid_item
+
+    open_meteo.respond([grid_item()] * 4)
+
+    first = client.get("/api/weather/grid", params=GRID_PARAMS)
+    again = client.get(
+        "/api/weather/grid",
+        params=GRID_PARAMS,
+        headers={"If-None-Match": first.headers["etag"]},
+    )
+
+    assert first.status_code == 200
+    assert first.headers["cache-control"] == "private, no-cache"
+    assert again.status_code == 304
+    assert again.content == b""
+    assert again.headers["etag"] == first.headers["etag"]
+
+
+def test_a_failed_weather_response_carries_no_etag(client, open_meteo):
+    from factories import upstream_error
+
+    open_meteo.fail(upstream_error())
+
+    response = client.get("/api/weather/grid", params=GRID_PARAMS)
+
+    assert response.status_code == 502
+    assert "etag" not in response.headers
+
+
+def test_other_paths_keep_no_etag(client):
+    assert "etag" not in client.get("/api/health").headers
+
+
+def test_the_etag_follows_the_body_and_accepts_the_header_forms():
+    from backend.app.main import etag_for, etag_matches
+
+    etag = etag_for(b'[{"latitude": 47.0}]')
+
+    assert etag_for(b"[]") != etag  # a different body changes it
+    assert etag_matches(etag, etag)
+    assert etag_matches(f"W/{etag}", etag)  # a weak validator still matches
+    assert etag_matches(f'"other", W/{etag}', etag)
+    assert etag_matches("*", etag)
+    assert not etag_matches(None, etag)
+    assert not etag_matches('"other"', etag)
+
+
+# ---------------------------------------------------------------------------
+# SCRUM-518: large responses are gzipped when the client asks for it
+# ---------------------------------------------------------------------------
+
+
+def test_a_large_api_response_is_compressed_for_a_client_that_asks(client, open_meteo):
+    """A full 20 x 20 grid is 61 KB raw and 4.8 KB gzipped, so a phone on a weak link needs
+    the compressed form; the decoded body is unchanged (SCRUM-518)."""
+    from factories import grid_item
+
+    open_meteo.respond_sequence(
+        [grid_item()] * 150,  # the service fetches a view in chunks of 150 points
+        [grid_item()] * 150,
+        [grid_item()] * 100,
+    )
+    params = {
+        "min_lat": 47.0,
+        "max_lat": 49.0,
+        "min_lon": -123.0,
+        "max_lon": -121.0,
+        "cols": 20,
+        "rows": 20,
+    }
+
+    gzipped = client.get("/api/weather/grid", params=params, headers={"Accept-Encoding": "gzip"})
+    plain = client.get("/api/weather/grid", params=params, headers={"Accept-Encoding": "identity"})
+
+    assert gzipped.status_code == 200 and plain.status_code == 200
+    assert gzipped.headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in plain.headers
+    assert gzipped.json() == plain.json()  # the body is decoded unchanged
+
+
+def test_a_small_response_is_left_uncompressed(client):
+    # The health and config bodies are a few dozen bytes, so gzip would only add overhead.
+    response = client.get("/api/health", headers={"Accept-Encoding": "gzip"})
+
+    assert response.status_code == 200
+    assert "content-encoding" not in response.headers
+
+
 def test_every_response_carries_the_security_headers(client):
     # The public single-page app had none of these before SCRUM-272.
     response = client.get("/api/health")

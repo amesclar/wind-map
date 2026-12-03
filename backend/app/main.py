@@ -1,13 +1,15 @@
 """FastAPI application entry point."""
 
+import hashlib
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 from backend.app import config
 from backend.app.config import APP_VERSION, CARTO_API_KEY, CORS_ORIGINS, STATIC_DIR
@@ -66,6 +68,12 @@ if CORS_ORIGINS:
         allow_headers=["Content-Type"],
     )
 
+# The map's JSON is large and highly repetitive: a 20 x 20 wind grid is 61 KB, and 4.8 KB once
+# gzipped, while the built bundle is 535 KB (SCRUM-518). Starlette's middleware compresses both
+# when the client asks for gzip, and the small /api/health and /api/config bodies stay as they are.
+# It is added first, so it sits inside the cache policy: a compressed response keeps Cache-Control.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
 
 def cache_control_for(path: str, content_type: str) -> str | None:
     """Cache policy for the built frontend (SCRUM-241).
@@ -89,6 +97,52 @@ async def static_cache_policy(request: Request, call_next):
     if policy:
         response.headers["Cache-Control"] = policy
     return response
+
+
+# The weather bodies a browser asks for again when the map pans back or the hour is revisited.
+WEATHER_ETAG_PREFIX = "/api/weather/"
+
+
+def etag_for(body: bytes) -> str:
+    """A strong ETag over a response body (SCRUM-519)."""
+    return f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+
+
+def etag_matches(if_none_match: str | None, etag: str) -> bool:
+    """Whether an If-None-Match header accepts `etag` (SCRUM-519)."""
+    if not if_none_match:
+        return False
+    for candidate in if_none_match.split(","):
+        value = candidate.strip()
+        if value == "*" or value.removeprefix("W/") == etag:
+            return True
+    return False
+
+
+@app.middleware("http")
+async def weather_etag(request: Request, call_next):
+    """Let a browser revalidate a weather body instead of downloading it again (SCRUM-519).
+
+    The server keeps a grid or a forecast for CACHE_TTL_SECONDS=1800, but without an ETag a
+    browser that panned away and back downloaded the whole body again: 61 KB for a
+    400-point grid and 29 KB for two locations. `no-cache` keeps the copy and asks this
+    route whether it is still current; a matching If-None-Match answers 304 with no body.
+    Buffering the body is cheap for these few hundred kilobytes.
+    """
+    response = await call_next(request)
+    if request.method != "GET" or response.status_code != 200:
+        return response
+    if not request.url.path.startswith(WEATHER_ETAG_PREFIX):
+        return response
+    body = b"".join([chunk async for chunk in response.body_iterator])
+    etag = etag_for(body)
+    headers = dict(response.headers)
+    headers["ETag"] = etag
+    headers["Cache-Control"] = "private, no-cache"
+    if etag_matches(request.headers.get("if-none-match"), etag):
+        headers.pop("content-length", None)
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, status_code=200, headers=headers, media_type=response.media_type)
 
 
 # The cheap defences for the public single-page app (SCRUM-272). The policy
