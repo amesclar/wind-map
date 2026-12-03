@@ -10,6 +10,14 @@ import { useEffect, useState } from 'react';
 export const COMPACT_HEIGHT_PX = 480;
 
 /**
+ * Under this height two columns alone are not enough (SCRUM-539): the title row has to go as well.
+ *
+ * The report's landscape iPad left 203 px above the keyboard, and with the title row and two
+ * full-width fields the comments box sat below the fold, with no empty panel left to drag.
+ */
+export const TIGHT_WINDOW_PX = 320;
+
+/**
  * The height of the visible window, or `null` where the browser reports no visual viewport.
  *
  * `visualViewport.height` is what the keyboard leaves on screen; the layout viewport keeps its full

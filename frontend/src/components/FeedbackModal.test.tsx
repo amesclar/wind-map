@@ -201,6 +201,39 @@ describe('FeedbackModal (SCRUM-179)', () => {
       const footer = screen.getByRole('button', { name: 'Send' }).closest('div') as HTMLElement;
       expect(footer.className).toContain('py-2');
       expect(footer.className).not.toContain('py-4');
+      // SCRUM-539: the title row is gone at 360 px too, so the fields have its space, and the
+      // close button sits in the footer rather than in a header.
+      expect(screen.getByRole('heading', { name: 'Send feedback' }).className).toContain('sr-only');
+      expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+      const fields = screen.getByLabelText('Comments').closest('.overflow-y-auto') as HTMLElement;
+      expect(fields.className).toContain('grid-cols-2');
+    });
+
+    it('keeps Comments on screen in the 203 px window the report measured (SCRUM-539)', () => {
+      // The SCRUM-539 report: Chrome on a landscape iPad left 203 px above its keyboard, so with
+      // the title row and two full-width fields the comments box sat below the fold, and the two
+      // native controls covered the only part of the panel that could be dragged.
+      installViewport(203);
+      renderModal();
+
+      const dialog = screen.getByTestId('feedback-modal');
+      expect(dialog.getAttribute('data-compact')).toBe('true');
+      expect(screen.getByRole('heading', { name: 'Send feedback' }).className).toContain('sr-only');
+      expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+
+      const comments = screen.getByLabelText('Comments') as HTMLTextAreaElement;
+      expect(comments.rows).toBe(2);
+      const fields = comments.closest('.overflow-y-auto') as HTMLElement;
+      expect(fields.className).toContain('grid-cols-2');
+      // Comments spans both columns, so it is followed by the email and the attachments.
+      expect(comments.parentElement?.className).toContain('col-span-2');
+      const form = dialog.querySelector('form') as HTMLFormElement;
+      expect(form.className).toContain('flex-1');
+      expect(form.className).toContain('min-h-0');
+      // The footer stays outside the scrolling fields.
+      const send = screen.getByRole('button', { name: 'Send' }).closest('div') as HTMLElement;
+      expect(send.className).not.toContain('overflow-y-auto');
+      expect(send.className).toContain('py-2');
     });
 
     it('keeps the centred layout on a tall window and follows the keyboard as it opens', () => {

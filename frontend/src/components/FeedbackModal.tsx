@@ -5,7 +5,7 @@ import { clientInfo, noteDialogClosed } from '../utils/clientInfo';
 import type { FeedbackType } from '../types';
 import { useFeedbackAttachments } from '../hooks/useFeedbackAttachments';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
-import { COMPACT_HEIGHT_PX, useVisibleHeight } from '../hooks/useVisibleHeight';
+import { COMPACT_HEIGHT_PX, TIGHT_WINDOW_PX, useVisibleHeight } from '../hooks/useVisibleHeight';
 import { useWindowScrollPin } from '../hooks/useWindowScrollPin';
 import { FeedbackAttachments } from './FeedbackAttachments';
 
@@ -94,6 +94,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
   // top of that window and its chrome shrinks, or only the type field stays above the footer.
   const visibleHeight = useVisibleHeight();
   const compact = visibleHeight !== null && visibleHeight < COMPACT_HEIGHT_PX;
+  // Under 320 px even two columns need the title row's space: Close moves into the footer
+  // (SCRUM-539; the report had a 203 px window with the keyboard up).
+  const tight = visibleHeight !== null && visibleHeight < TIGHT_WINDOW_PX;
   // iOS scrolls the window itself to reveal a focused field, which the scroll lock cannot stop
   // (SCRUM-404). Pin it while the form is open and for a moment after it closes, then record what
   // the layout settled to, so the next report can describe the state after Done.
@@ -186,9 +189,12 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
   // 16 px stops iOS zooming the page when a field takes focus; that zoom outlived the dialog and
   // left the iPhone cropped at both edges (SCRUM-414). `sm:text-sm` kept 14 px from 640 px up, so
   // the iPad zoomed too and its top bar was cut off (SCRUM-532); every width keeps 16 px now.
-  const inputClass =
-    'w-full bg-dark-900 text-gray-100 text-base border border-dark-600 rounded-lg px-3 py-2 focus:outline-hidden focus:border-sky-500';
-  const labelClass = 'block text-xs font-medium text-gray-300 mb-1';
+  const inputClass = `w-full bg-dark-900 text-gray-100 text-base border border-dark-600 rounded-lg ${
+    compact ? 'px-2 py-1.5' : 'px-3 py-2'
+  } focus:outline-hidden focus:border-sky-500`;
+  const labelClass = `block font-medium text-gray-300 ${
+    compact ? 'text-[10px] leading-none mb-0.5' : 'text-xs mb-1'
+  }`;
   // Reveal a focused field inside the panel. Left to the browser, iOS scrolls the whole window to
   // it, which is what hid the navbar (SCRUM-404); `center` keeps it away from the keyboard edge
   // that makes the browser scroll the page instead (SCRUM-407).
@@ -220,23 +226,27 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
         }}
         className="w-full max-w-md bg-dark-800 border border-dark-600 rounded-xl shadow-2xl flex flex-col overflow-hidden"
       >
-        <div
-          className={`flex items-center justify-between px-5 border-b border-dark-600 shrink-0 ${
-            compact ? 'py-2' : 'py-4'
-          }`}
-        >
-          <h2 id={id('title')} className="text-base font-semibold text-gray-100">
+        {compact ? (
+          // The keyboard leaves too little for a title row (SCRUM-539): the heading stays for
+          // screen readers and Close moves into the footer, which gives the fields about 40 px.
+          <h2 id={id('title')} className="sr-only">
             Send feedback
           </h2>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close"
-            className="p-1 rounded-lg text-gray-400 hover:text-gray-100 hover:bg-dark-700 transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        ) : (
+          <div className="flex items-center justify-between px-5 py-4 border-b border-dark-600 shrink-0">
+            <h2 id={id('title')} className="text-base font-semibold text-gray-100">
+              Send feedback
+            </h2>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close"
+              className="p-1 rounded-lg text-gray-400 hover:text-gray-100 hover:bg-dark-700 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {issueKey ? (
           <>
@@ -253,6 +263,16 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 compact ? 'py-2' : 'py-4'
               }`}
             >
+              {compact && (
+                <button
+                  type="button"
+                  onClick={close}
+                  aria-label="Close"
+                  className="mr-auto p-1 rounded-lg text-gray-400 hover:text-gray-100 hover:bg-dark-700 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
               <button
                 ref={doneRef}
                 type="button"
@@ -264,15 +284,17 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
             </div>
           </>
         ) : (
-          <form onSubmit={handleSubmit} noValidate className="flex flex-col min-h-0">
+          <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
             {/* Only the fields scroll: with the keyboard up the footer has to stay on screen, or
                 Done and Send are unreachable without hiding the keyboard (SCRUM-407). */}
             <div
-              className={`px-5 overflow-y-auto overscroll-contain min-h-0 flex-1 ${
-                compact ? 'py-2 space-y-2' : 'py-4 space-y-4'
+              className={`overflow-y-auto overscroll-contain min-h-0 flex-1 ${
+                compact
+                  ? 'px-3 py-1.5 grid grid-cols-2 gap-2 content-start'
+                  : 'px-5 py-4 space-y-4'
               }`}
             >
-              <div>
+              <div className={compact ? 'min-w-0' : undefined}>
                 <label htmlFor={id('type')} className={labelClass}>
                   Feedback type
                 </label>
@@ -297,7 +319,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 {fieldError('type')}
               </div>
 
-              <div>
+              <div className={compact ? 'min-w-0' : undefined}>
                 <label htmlFor={id('subject')} className={labelClass}>
                   Subject
                 </label>
@@ -319,13 +341,13 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 </div>
               </div>
 
-              <div>
+              <div className={compact ? 'col-span-2 min-w-0' : undefined}>
                 <label htmlFor={id('comments')} className={labelClass}>
                   Comments
                 </label>
                 <textarea
                   id={id('comments')}
-                  rows={compact ? 3 : 5}
+                  rows={tight ? 2 : compact ? 3 : 5}
                   value={comments}
                   maxLength={MAX_COMMENTS}
                   onChange={(e) => setComments(e.target.value)}
@@ -341,7 +363,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 </div>
               </div>
 
-              <div>
+              <div className={compact ? 'col-span-2 min-w-0' : undefined}>
                 <label htmlFor={id('email')} className={labelClass}>
                   Contact email (optional)
                 </label>
@@ -357,18 +379,20 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 {fieldError('email')}
               </div>
 
-              <FeedbackAttachments
-                attachments={attachments}
-                attachmentError={attachmentError}
-                dragging={dragging}
-                onDragChange={setDragging}
-                onAddFiles={addFiles}
-                onRemoveFile={removeFile}
-                fileInputRef={fileInputRef}
-              />
+              <div className={compact ? 'col-span-2 min-w-0' : undefined}>
+                <FeedbackAttachments
+                  attachments={attachments}
+                  attachmentError={attachmentError}
+                  dragging={dragging}
+                  onDragChange={setDragging}
+                  onAddFiles={addFiles}
+                  onRemoveFile={removeFile}
+                  fileInputRef={fileInputRef}
+                />
+              </div>
 
               {failure && (
-                <p role="alert" className="text-sm text-red-400">
+                <p role="alert" className={`text-sm text-red-400${compact ? ' col-span-2' : ''}`}>
                   {failure}
                 </p>
               )}
@@ -378,6 +402,16 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 compact ? 'py-2' : 'py-4'
               }`}
             >
+              {compact && (
+                <button
+                  type="button"
+                  onClick={close}
+                  aria-label="Close"
+                  className="mr-auto p-1 rounded-lg text-gray-400 hover:text-gray-100 hover:bg-dark-700 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={close}
