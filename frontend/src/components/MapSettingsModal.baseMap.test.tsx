@@ -34,8 +34,8 @@ describe('MapSettingsModal paper chart radio (SCRUM-203)', () => {
 
     const options = within(screen.getByTestId('map-settings-column-options'));
     // SCRUM-301 retired the OpenStreetMap radios and SCRUM-333 restored them: CARTO, OSM Dark,
-    // OSM Light, NOAA, CHS, OpenWater, Satellite (SCRUM-342 added the CHS chart).
-    expect(options.getAllByRole('radio')).toHaveLength(7);
+    // OSM Light, NOAA, CHS, OpenWater, Esri Satellite and Google Satellite (SCRUM-497).
+    expect(options.getAllByRole('radio')).toHaveLength(8);
 
     const radio = screen.getByTestId('tile-layer-paper-chart').querySelector('input')!;
     expect((radio as HTMLInputElement).checked).toBe(false);
@@ -79,12 +79,15 @@ describe('MapSettingsModal Seamap radio (SCRUM-206)', () => {
     expect((screen.getByTestId('tile-layer-seamap').querySelector('input') as HTMLInputElement).checked).toBe(true);
   });
 
-  it('selects Satellite and displays the export restriction note (SCRUM-311)', () => {
+  it('selects Google Satellite and displays the export restriction note (SCRUM-311, SCRUM-502)', () => {
     const onChange = vi.fn();
     render(<MapSettingsModal {...BASE_PROPS} onChangeTileLayer={onChange} />);
 
     const option = screen.getByTestId('tile-layer-google-satellite');
-    expect(within(option).getByText('Satellite', { selector: '.text-sm' })).toBeTruthy();
+    expect(within(option).getByText('Google Satellite', { selector: '.text-sm' })).toBeTruthy();
+    // The badge names the imagery style, so it does not repeat the base's title (SCRUM-503).
+    expect(within(option).getByText('Hybrid')).toBeTruthy();
+    expect(within(option).queryByText('Satellite', { exact: true })).toBeNull();
     expect(within(option).getByText(/Export unavailable on Google Maps/)).toBeTruthy();
 
     const radio = option.querySelector('input') as HTMLInputElement;
@@ -112,6 +115,7 @@ describe('MapSettingsModal base-map theme (SCRUM-221)', () => {
     ['carto_dark', 'dark'],
     ['seamap', 'dark'],
     ['google_satellite', 'dark'],
+    ['esri_satellite', 'dark'],
     ['paper_chart', 'light'],
   ] as const)('themes %s as %s', (layer, expected) => {
     render(<MapSettingsModal {...BASE_PROPS} tileLayer={layer} />);
@@ -176,6 +180,7 @@ describe('isLightTileLayer (SCRUM-221)', () => {
     ['carto_dark', false],
     ['seamap', false],
     ['google_satellite', false],
+    ['esri_satellite', false],
     ['paper_chart', true],
     ['chs_chart', true],
   ] as const)('returns %s for %s', (layer, expected) => {
@@ -189,7 +194,8 @@ describe('MapSettingsModal base map names (SCRUM-322)', () => {
     ['paper_chart', 'NOAA'],
     ['chs_chart', 'CHS'],
     ['seamap', 'OpenWater'],
-    ['google_satellite', 'Satellite'],
+    ['google_satellite', 'Google Satellite'],
+    ['esri_satellite', 'Esri Satellite'],
   ])('labels %s as %s', (layer, name) => {
     render(<MapSettingsModal {...BASE_PROPS} tileLayer={layer as MapTileLayer} />);
 
@@ -224,6 +230,34 @@ describe('MapSettingsModal base map names (SCRUM-322)', () => {
     ]) {
       expect(within(options).queryByText(old, { exact: true })).toBeNull();
     }
+  });
+});
+
+describe('MapSettingsModal Esri Satellite row (SCRUM-497)', () => {
+  it('offers the keyless imagery base even when the server has no Google key', () => {
+    const onChange = vi.fn();
+    render(<MapSettingsModal {...BASE_PROPS} googleSatelliteEnabled={false} onChangeTileLayer={onChange} />);
+
+    const row = screen.getByTestId('tile-layer-esri-satellite');
+    expect(within(row).getByText('Esri Satellite', { selector: '.text-sm' })).toBeTruthy();
+    expect(row.textContent).toContain('Tiles © Esri');
+    // Unlike Google, its imagery may be exported, so the row carries no restriction note.
+    expect(row.textContent).not.toContain('Export unavailable');
+
+    fireEvent.click(within(row).getByRole('radio'));
+    expect(onChange).toHaveBeenCalledWith('esri_satellite');
+  });
+
+  it('reflects the stored Esri choice and explains that it exports', () => {
+    render(<MapSettingsModal {...BASE_PROPS} tileLayer="esri_satellite" />);
+
+    expect((screen.getByTestId('tile-layer-esri-satellite').querySelector('input') as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(screen.getByTestId('map-settings-panel').getAttribute('data-theme')).toBe('dark');
+
+    fireEvent.click(screen.getByTestId('info-esri_satellite'));
+    expect(screen.getByTestId('info-panel-esri_satellite').textContent).toContain('exports to PNG');
   });
 });
 

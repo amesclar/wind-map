@@ -207,6 +207,30 @@ describe('MapSettingsModal seamark toggle (SCRUM-175)', () => {
   });
 });
 
+describe('MapSettingsModal satellite clouds toggle (SCRUM-499)', () => {
+  it('is off by default and calls the handler with the flipped value', () => {
+    const onToggle = vi.fn();
+    render(<MapSettingsModal {...BASE_PROPS} cloudsVisible={false} onToggleClouds={onToggle} />);
+
+    const toggle = screen.getByTestId('satellite-clouds-toggle');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(within(screen.getByTestId('map-settings-body')).getByText(/Satellite Clouds/)).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledWith(true);
+  });
+
+  it('shows the pressed state, the NOAA credit and the circle-i explanation', () => {
+    render(<MapSettingsModal {...BASE_PROPS} cloudsVisible />);
+    const body = screen.getByTestId('map-settings-body');
+
+    expect(screen.getByTestId('satellite-clouds-toggle').getAttribute('aria-pressed')).toBe('true');
+    expect(within(body).getByText(/NOAA nowCOAST/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('info-clouds'));
+    expect(within(body).getByText(/longwave infrared imagery/)).toBeTruthy();
+    expect(within(body).getByText(/every five minutes/)).toBeTruthy();
+  });
+});
+
 describe('MapSettingsModal B.C. depth toggle (SCRUM-205)', () => {
   it('is off by default and calls the handler with the flipped value', () => {
     const onToggle = vi.fn();

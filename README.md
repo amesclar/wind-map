@@ -6,7 +6,7 @@ Built with **FastAPI (Python 3.14)** on the backend and **React + Vite + Leaflet
 
 ![Wind Map showing wind barbs and the wind colour gradient over Puget Sound](docs/screenshot.png)
 
-*Wind grid barbs, temperature-coloured barbs, the wind colour gradient and the forecast time selector, at 06:00 PST.*
+*Wind grid barbs, temperature-coloured barbs, the wind colour gradient and the forecast time selector over Puget Sound.*
 
 ---
 
@@ -34,12 +34,14 @@ wind-map/
 ├── VERSION                      # Release version, shown in the navbar and /api/health
 ├── docs/screenshot.png          # Screenshot shown above
 ├── release-notes/               # One notes file per release (x-x-x.md)
-├── scripts/                     # rebuild-container.sh (local container), sync-ai-rules.py (renders the
+├── scripts/                     # rebuild-container.sh (local container), rules.py (renders the generated
 │                                # generated AI rule files), jira_agent.py (agent Jira writes),
 │                                # gcp-provision.sh, open-meteo-fallback.sh & open-meteo-fallback-startup.sh
 │                                # (self-hosted fallback VM), build-land-mask.py (the bundled mask asset),
 │                                # docker-entrypoint.sh (Litestream restore, then the app)
-├── .kiro/steering/              # AI coding rules (source of truth)
+├── .rules/                      # AI coding rules: vendored core, stack profile, group and local layers
+├── rules.json                   # Pinned upstream tag, stack, parameters, targets and overrides
+├── .kiro/steering/              # the generated Kiro copy of the rules
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI application, /api/health, /api/ready, /api/config & static server

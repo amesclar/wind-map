@@ -82,6 +82,8 @@ export const AppDialogs: React.FC<AppDialogsProps> = ({
         onToggleSeamarks={mapSettings.setSeamarksVisible}
         bcDepthVisible={mapSettings.bcDepthVisible}
         onToggleBcDepth={mapSettings.setBcDepthVisible}
+        cloudsVisible={mapSettings.cloudsVisible}
+        onToggleClouds={mapSettings.setCloudsVisible}
       />
 
       <FeedbackModal isOpen={isFeedbackOpen} onClose={onCloseFeedback} mapZoom={mapZoom} />

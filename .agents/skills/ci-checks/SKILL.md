@@ -25,10 +25,12 @@ npm run test:coverage   # thresholds in vitest.config.ts
 ```
 
 ## Conditional
-- Rules changed (`.kiro/steering/*.md`, `.agents/skills/*/SKILL.md`, `.kiro/hooks/*.json`): `python scripts/sync-ai-rules.py` (regenerates `AGENTS.md`, `GEMINI.md`, `.config/antigravity/instructions.md` and `.freebuff/rules.md`); commit all generated files.
-- Python dependencies changed: `pip-audit -r requirements.txt` (edit `requirements*.in` and regenerate with `pip-compile`; never edit the `.txt` files by hand).
-- npm dependencies changed: `npm audit --omit=dev --audit-level=high`.
+- Rules changed (`.rules/local/*.md`, `.rules/group/*.md`, `rules.json`, `.agents/skills/*/SKILL.md`, `.kiro/hooks/*.json`): `python scripts/rules.py render` (regenerates `AGENTS.md`, `GEMINI.md`, `.config/antigravity/instructions.md`, `.kiro/steering/00-project-rules.md` and `.freebuff/rules.md`); commit all generated files. `python scripts/rules.py check` must print `OK` — it also fails on a hand-edited vendored file, an override upstream did not open, a parameter below its floor and a stack with no profile.
+- Python dependencies changed: `pip-audit -r requirements.txt` and `pip-audit -r requirements-dev.txt` (edit `requirements*.in` and regenerate with `pip-compile`; never edit the `.txt` files by hand).
+- npm dependencies changed: `npm audit --audit-level=high`, over the whole tree: a high or critical advisory in dev tooling fails CI too (SCRUM-419).
 - Dockerfile or runtime changed: `docker build -t wind-map .` and check `curl -fsS http://localhost:5005/api/health` (see the `rebuild-container` skill).
 
 ## After pushing
-Open the PR into `develop` with title `[SCRUM-xxx] ...`. Once `gh pr checks <n>` shows Backend, Frontend, Docker image and both CodeQL checks passing, transition the ticket to Done (SCRUM-141), then merge.
+Open the PR into `develop` with title `[SCRUM-xxx] ...`. Once `gh pr checks <n>` shows Backend, Frontend, Docker image, both CodeQL checks and E2E passing, transition the ticket to Done (SCRUM-141), then merge.
+
+The E2E job is non-blocking (`continue-on-error`, SCRUM-352), so a red E2E stops a merge by rule rather than by branch protection (SCRUM-425): open the check's **Summary** tab before merging, where the job writes its outcome, the failing specs and the `playwright-artifacts` upload. Never merge over a red E2E, and do not re-run it hoping for green without saying that you did.

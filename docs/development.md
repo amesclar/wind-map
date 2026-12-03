@@ -74,13 +74,14 @@ Every release also ships release notes in `release-notes/x-x-x.md` (dots replace
 
 ## AI coding rules
 
-`.kiro/steering/*.md` is the single source of truth for the project rules, and Kiro reads it directly. `python scripts/sync-ai-rules.py` renders the complete body for every other agent, and the generated files must not be edited by hand: a pytest test fails when one is stale.
+The rules are layered under `.rules/`: the stack-neutral core vendored byte-identical from the shared `ai-rules` upstream at the tag `rules.json` pins, the `python-react` profile that supplies the gate commands, the development group's rules and the rules only this repository needs. `rules.json` is the state of the copy; the upstream is published at https://github.com/amesclar/ai-rules, and `sync` clones the tag that names. There is no copy of the upstream in this tree: a rule changes upstream, arrives here as a pinned tag, and another group copies the repository rather than a directory. `python scripts/rules.py render` writes every generated file, and none of them may be edited by hand: a pytest test fails when one is stale.
 
 - **`AGENTS.md`** (Freebuff and Codebuff): the complete rule body. Freebuff reads up to 64,000 characters, so there is no byte budget and no second tier.
 - **`GEMINI.md` and `.config/antigravity/instructions.md`** (Antigravity): the same complete body.
 - **`.freebuff/rules.md`** (Freebuff): the same body plus the workflow inventory — the skills in `.agents/skills/` and the Kiro post-task hook.
+- **`.kiro/steering/00-project-rules.md`** (Kiro): the same body, because Kiro reads nothing outside `.kiro/steering/`.
 
-To change a rule, edit `.kiro/steering/`, run `python scripts/sync-ai-rules.py`, and commit the steering change with the regenerated `AGENTS.md`, `GEMINI.md`, `.config/antigravity/instructions.md` and `.freebuff/rules.md`.
+To change a rule, edit the layer it belongs to — `.rules/local/` for this repository — run `python scripts/rules.py render`, and commit the source change with the regenerated files. `python scripts/rules.py check` is the gate, and it also fails on a hand-edited vendored file, an override upstream did not open, a parameter below its floor and a stack with no profile. Pinning a new upstream tag is `python scripts/rules.py sync vX.Y.Z`; the copy, pin and override protocol is that repository's `README.md`, and the step-by-step onboarding is its `ONBOARDING.md`.
 
 ---
 
@@ -173,11 +174,37 @@ cd frontend && npm run e2e:ui     # interactive runner while writing a spec
   any time of day instead of running out of hours after 23:00 UTC (SCRUM-397). Nothing reaches the
   network.
 - Specs live beside it: `map.spec.ts` (barbs, colour legend, forecast-hour redraw), `export.spec.ts`
-  (PNG download and name, OpenStreetMap range restriction, Google Satellite disabled),
+  (PNG download and name, OpenStreetMap range restriction, Google Satellite disabled, both modes on
+  Esri Satellite), `clouds.spec.ts` (the satellite clouds in the exported image, with nowCOAST and the
+  base tiles stubbed to known flat colours so a solid grey sheet or an invisible fade fails on the
+  decoded pixels, SCRUM-510),
   `quota.spec.ts` (the 503 warning and its dismissal).
 - On failure Playwright keeps a trace and a screenshot under `frontend/test-results/`; the CI job
   `E2E (Playwright, chromium)` uploads them as `playwright-artifacts`. The job is non-blocking until
-  the suite has a stable history.
+  the suite has a stable history, so it also writes its outcome and failing specs into the run's
+  **Summary** tab (SCRUM-425) — that is where a red E2E is read, because the red tile cannot stop a
+  merge by itself.
+
+### Refreshing the README screenshot (SCRUM-504)
+
+`docs/screenshot.png` is the image on the front page. Regenerate it from the running container rather
+than capturing by hand, and do it when the interface changes for a release rather than routinely:
+
+```bash
+cd frontend && npm run screenshot
+```
+
+`frontend/scripts/screenshot.mjs` drives headless Chromium at 1600 x 814 against
+`http://localhost:5005`, presets the stored layer settings so the wind colour gradient and barbs are
+on (the gradient is off by default, SCRUM-124), waits for the grid response and for tiles to paint,
+then writes `docs/screenshot.png`. The container must be running
+(`./scripts/rebuild-container.sh`) and Playwright's Chromium installed (`npx playwright install
+chromium`); the E2E suite needs both already. `SCREENSHOT_URL`, `SCREENSHOT_OUTPUT` and
+`SCREENSHOT_SETTLE_MS` override the defaults.
+
+It is a release-time refresh, not a per-change one: a capture makes no upstream calls when the
+current hour's grid is already in the cache and one grid fetch when it is not, so repeating it
+within the hour is free but every fresh capture spends Open-Meteo budget the app needs.
 
 ## Quality and Security Checks
 
@@ -187,10 +214,10 @@ GitHub Actions runs these on every pull request to `develop` or `master` and on 
 | :--- | :--- | :--- |
 | Ruff | Python lint, including security and `UP` pyupgrade rules, and formatting (`ruff.toml`) | `ruff check . && ruff format --check .` |
 | pytest coverage | Backend tests; fails below the threshold in `.coveragerc` | `pytest --cov` |
-| pip-audit | Known vulnerabilities in `requirements.txt` | `pip-audit -r requirements.txt` |
+| pip-audit | Known vulnerabilities in `requirements.txt`, and in `requirements-dev.txt` for the test and lint tooling (SCRUM-419) | `pip-audit -r requirements.txt && pip-audit -r requirements-dev.txt` |
 | ESLint, `tsc` | Frontend lint and type-check | `cd frontend && npm run lint && npm run typecheck` |
 | Vitest coverage | Frontend tests; fails below the thresholds in `frontend/vitest.config.ts` | `cd frontend && npm run test:coverage` |
-| `npm audit` | Fails on high or critical advisories in production dependencies; the full audit is informational | `cd frontend && npm audit --omit=dev` |
+| `npm audit` | Fails on high or critical advisories in every dependency, dev tooling included (SCRUM-419) | `cd frontend && npm audit --audit-level=high` |
 | Docker build, smoke test, Trivy | Builds the image, checks `/api/health`, fails on fixable HIGH or CRITICAL vulnerabilities | `docker build -t wind-map:ci .` |
 | CodeQL | Static analysis for Python and JavaScript/TypeScript (also weekly) | runs on GitHub |
 | Dependabot | Weekly update PRs for pip, npm, Docker and GitHub Actions (target `develop`) | runs on GitHub |
@@ -198,3 +225,18 @@ GitHub Actions runs these on every pull request to `develop` or `master` and on 
 Coverage floors are 97% for the backend (`.coveragerc`) and 94% statements / 87% branches / 93% functions / 96% lines for the frontend (`frontend/vitest.config.ts`), each at the measured baseline rounded down (SCRUM-349). They ratchet up with the release that lifts the baseline and come down only with a linked ticket that says why, so CI fails on a real drop instead of tolerating one.
 
 Ruff enforces lint and formatting: `ruff check .` includes the `UP` pyupgrade rules, and `ruff format --check .` fails on unformatted Python. Both run in CI. The formatting-only commit is listed in `.git-blame-ignore-revs`, so `git blame` skips it once that file is configured in your clone (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
+
+### Known non-blocking checks (SCRUM-425)
+
+A finding that cannot stop a merge still has to be visible, so every tolerated one is listed here with
+why it is tolerated, its ticket and what ends the exception. Only the E2E job annotates a run: it
+writes its own row into the **Summary** tab, since `continue-on-error` keeps a failure out of the run's
+conclusion. Severity floors get this table instead of a comment on every pull request, because a bot
+comment on every run goes stale and trains people to ignore it. A red E2E is still a stop: the merge
+rule says every check passes, E2E included, even though branch protection cannot require it yet.
+
+| Check | Why it does not block | Ticket | Exit criterion |
+| :--- | :--- | :--- | :--- |
+| `E2E (Playwright, chromium)` | Non-blocking until the suite has a stable green history, so one flaky smoke run does not hold up a merge | SCRUM-352 | A stable green history: remove `continue-on-error` and require the job in branch protection |
+| `npm audit` below high severity | `--audit-level=high` stops at high and critical; most lower findings have no released fix, and a permanently red gate is worse than a documented floor | SCRUM-419 | None: the floor is policy. A fixable high or critical fails CI, and Dependabot files the rest weekly |
+| Trivy findings with no fix | `ignore-unfixed: true` reports only what can be acted on today, so an unfixed HIGH or CRITICAL is not a build failure | SCRUM-108 | None: the scan fails as soon as a fix is published and the image is rebuilt |

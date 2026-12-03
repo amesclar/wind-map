@@ -11,6 +11,17 @@ import {
   CHS_COVERAGE_NOTICE,
   CHS_NOTICE,
   CHS_TILE_CLASS,
+  CLOUD_ATTRIBUTION_TEXT,
+  CLOUD_LAYERS,
+  CLOUD_MULTIPLY_CLASS,
+  CLOUD_OPACITY_ON_DARK,
+  CLOUD_OPACITY_ON_LIGHT,
+  CLOUD_PANE,
+  CLOUD_URL,
+  cloudLayerConfig,
+  ESRI_ATTRIBUTION_TEXT,
+  ESRI_MAX_ZOOM,
+  ESRI_TILE_URL,
   CHART_BOUNDS,
   CHART_COVERAGE_MAX_LAT,
   CHART_EDGE_NOTICE,
@@ -40,6 +51,8 @@ import {
   nonnaLayerConfig,
   isChartBase,
   isLightBase,
+  isLightTileLayer,
+  osmRangeExportBlockedReason,
   SEAMAP_ATTRIBUTION_TEXT,
   SEAMAP_MAX_NATIVE_ZOOM,
   SEAMAP_NOTICE,
@@ -93,7 +106,8 @@ describe('TILE_LAYER_NAMES (SCRUM-322, SCRUM-326)', () => {
       paper_chart: 'NOAA',
       chs_chart: 'CHS',
       seamap: 'OpenWater',
-      google_satellite: 'Satellite',
+      google_satellite: 'Google Satellite',
+      esri_satellite: 'Esri Satellite',
     });
     for (const layer of Object.keys(TILE_LAYER_NAMES) as (keyof typeof TILE_LAYER_NAMES)[]) {
       expect(tileLayerName(layer)).toBe(TILE_LAYER_NAMES[layer]);
@@ -106,9 +120,40 @@ describe('isLightBase (SCRUM-206)', () => {
     expect(isLightBase('paper_chart')).toBe(true);
     expect(isLightBase('chs_chart')).toBe(true);
     expect(isLightBase('seamap')).toBe(true);
-    for (const layer of ['carto_dark', 'google_satellite'] as const) {
+    for (const layer of ['carto_dark', 'google_satellite', 'esri_satellite'] as const) {
       expect(isLightBase(layer)).toBe(false);
     }
+  });
+});
+
+describe('Esri World Imagery base (SCRUM-497)', () => {
+  it("asks arcgisonline for the {z}/{y}/{x} imagery tiles and caps at zoom 19", () => {
+    const config = tileLayerConfig('esri_satellite');
+    if (config.kind !== 'xyz') throw new Error('the Esri base must be an xyz layer');
+
+    expect(config.url).toBe(ESRI_TILE_URL);
+    // CodeQL reads a substring host test as incomplete URL sanitisation (SCRUM-497), so parse it.
+    expect(new URL(config.url).hostname).toBe('server.arcgisonline.com');
+    // Esri's template orders y before x, unlike CARTO's and OpenStreetMap's.
+    expect(config.url.endsWith('/tile/{z}/{y}/{x}')).toBe(true);
+    expect(config.options.maxZoom).toBe(ESRI_MAX_ZOOM);
+    expect(ESRI_MAX_ZOOM).toBe(19);
+    // The export draws these tiles into a canvas, which needs CORS (measured `*` on 2026-12-02).
+    expect(config.options.crossOrigin).toBe(true);
+    expect(config.options.attribution).toContain('Esri');
+  });
+
+  it('credits Esri in the settings row and in the export footer', () => {
+    expect(TILE_LAYER_NAMES.esri_satellite).toBe('Esri Satellite');
+    expect(attributionText('esri_satellite')).toBe(ESRI_ATTRIBUTION_TEXT);
+    expect(attributionText('esri_satellite')).toContain('Tiles © Esri');
+  });
+
+  it('stays dark and exportable, unlike the OpenStreetMap bases', () => {
+    expect(isLightBase('esri_satellite')).toBe(false);
+    expect(isLightTileLayer('esri_satellite')).toBe(false);
+    // Both export modes stay open: no range-export restriction is registered for this base.
+    expect(osmRangeExportBlockedReason('esri_satellite')).toBeUndefined();
   });
 });
 
@@ -195,6 +240,54 @@ describe('nonnaLayerConfig (SCRUM-205)', () => {
     expect(NONNA_NOTICE).toBe('Not for navigation');
     expect(NONNA_DERIVATIVE_NOTICE).toContain('Canadian Hydrographic Service');
     expect(NONNA_DERIVATIVE_NOTICE).toContain('does NOT constitute an endorsement');
+  });
+});
+
+describe('cloudLayerConfig (SCRUM-499)', () => {
+  const clouds = (lightBase = false) => {
+    const config = cloudLayerConfig(lightBase);
+    if (config.kind !== 'wms') throw new Error('the GOES clouds must be a WMS layer');
+    return config;
+  };
+
+  it('asks nowCOAST for the GOES longwave composite as WMS 1.3.0 in EPSG:3857', () => {
+    const { url, options } = clouds();
+    expect(url).toBe('https://nowcoast.noaa.gov/geoserver/ows');
+    expect(url).toBe(CLOUD_URL);
+    expect(options.layers).toBe('satellite:goes_longwave_imagery');
+    expect(options.layers).toBe(CLOUD_LAYERS);
+    expect(options.format).toBe('image/png');
+    expect(options.transparent).toBe(true);
+    // 1.3.0 sends `CRS=`; without EPSG:3857 the service's 4326 default puts lat before lon.
+    expect(options.version).toBe('1.3.0');
+    expect(options.crs).toBe(L.CRS.EPSG3857);
+    expect(options.crossOrigin).toBe(true);
+    expect(options.maxZoom).toBe(19);
+  });
+
+  it('stacks above the charts and under the depth shading, the aids and the wind layers', () => {
+    const { options } = clouds();
+    expect(options.pane).toBe(CLOUD_PANE);
+    expect(CLOUD_PANE).not.toBe(NONNA_PANE);
+    expect(CLOUD_PANE).not.toBe(SEAMARK_PANE);
+  });
+
+  it('fades over the dark bases and shades the light ones, where a fade is invisible (SCRUM-499)', () => {
+    const dark = clouds();
+    expect(dark.options.opacity).toBe(CLOUD_OPACITY_ON_DARK);
+    expect(dark.options.className).toBeUndefined();
+
+    const light = clouds(true);
+    expect(light.options.opacity).toBe(CLOUD_OPACITY_ON_LIGHT);
+    expect(light.options.className).toBe(CLOUD_MULTIPLY_CLASS);
+    expect(CLOUD_MULTIPLY_CLASS).toBe('cloud-tiles-multiply');
+    // Measured: 0.45 over the paper chart changed its mean luminance from 211 to 199 with no cloud
+    // visible, so a light base gets a multiply instead of a stronger fade that would wash the ink.
+    expect(CLOUD_OPACITY_ON_LIGHT).toBeGreaterThan(CLOUD_OPACITY_ON_DARK);
+  });
+
+  it('credits NOAA nowCOAST for the settings row and the export footer', () => {
+    expect(CLOUD_ATTRIBUTION_TEXT).toBe('Satellite clouds © NOAA nowCOAST');
   });
 });
 

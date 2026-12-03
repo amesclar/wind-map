@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { Anchor, Layers, MoveRight, Palette, Waves, Wind, type LucideIcon } from 'lucide-react';
+import { Anchor, Cloud, Layers, MoveRight, Palette, Waves, Wind, type LucideIcon } from 'lucide-react';
 import {
   NONNA_ATTRIBUTION_TEXT,
   NONNA_DERIVATIVE_NOTICE,
@@ -69,6 +69,9 @@ export interface LayerSettings {
   onToggleSeamarks: (visible: boolean) => void;
   bcDepthVisible: boolean;
   onToggleBcDepth: (visible: boolean) => void;
+  /** Satellite clouds (SCRUM-499); off unless turned on. */
+  cloudsVisible: boolean;
+  onToggleClouds: (visible: boolean) => void;
   /** The chart carries its own aids, so the seamark overlay is suppressed there (SCRUM-214). */
   chartBase: boolean;
 }
@@ -164,6 +167,37 @@ export function layerSections(settings: LayerSettings): SettingSection[] {
           control: 'toggle',
           value: settings.wavesVisible,
           onChange: settings.onToggleWaves,
+        },
+      ],
+    },
+    {
+      key: 'clouds',
+      heading: 'Satellite Clouds',
+      icon: Cloud,
+      separated: true,
+      settings: [
+        {
+          key: 'clouds',
+          infoLabel: 'satellite clouds',
+          title: 'Show satellite clouds (GOES infrared)',
+          info: (
+            <>
+              <div>
+                NOAA's GOES-East and GOES-West longwave infrared imagery, drawn over whichever base map is
+                showing and under the wind layers. Cloud tops read lighter than clear sky, day and night, and
+                the composite is refreshed every five minutes.
+              </div>
+              <div className="mt-1">
+                It is a regional infrared view of about 2 km, with no key and no backend, so the base map shows
+                through at reduced strength and the map stays usable.
+              </div>
+            </>
+          ),
+          note: 'Imagery: NOAA nowCOAST · GOES-East & West',
+          testId: 'satellite-clouds-toggle',
+          control: 'toggle',
+          value: settings.cloudsVisible,
+          onChange: settings.onToggleClouds,
         },
       ],
     },

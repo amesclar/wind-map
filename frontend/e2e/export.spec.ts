@@ -42,6 +42,26 @@ test('refuses the range export on the OpenStreetMap bases (SCRUM-333)', async ({
   await expect(range).toHaveAttribute('title', /Time-lapsed exports not supported on the OpenStreetMap/);
 });
 
+test('exports the current view on the Esri Satellite base (SCRUM-497)', async ({ page }) => {
+  await page.goto('/');
+  await settingsButton(page).click();
+  await page.getByTestId('tile-layer-esri-satellite').click();
+  await page.getByRole('button', { name: 'Close map settings' }).click();
+
+  await page.getByRole('button', { name: 'Export map image' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Download map image' });
+  await expect(dialog).toBeVisible();
+
+  // Esri's imagery may be captured, so the range mode is offered and a PNG downloads.
+  await expect(dialog.getByRole('radio', { name: /range/i })).toBeEnabled();
+
+  const fileName = await page.getByTestId('export-file-name').inputValue();
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+
+  expect((await download).suggestedFilename()).toBe(fileName);
+});
+
 test('disables the export on Google Satellite (SCRUM-311)', async ({ page }) => {
   // The server decides whether the layer is offered; this test turns it on for one page load.
   await page.route('**/api/config', (route) =>

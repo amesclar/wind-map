@@ -1,0 +1,43 @@
+{
+  "upstream": "https://github.com/amesclar/ai-rules",
+  "ref": "v0.1.0",
+  "stack": "python-react",
+  "params": {
+    "project_key": "SCRUM",
+    "tracker": "Jira",
+    "trunk": "develop",
+    "release_branch": "master",
+    "required_checks": "Backend, Frontend, Docker image and both CodeQL analyses",
+    "backend_coverage": 97,
+    "frontend_coverage": 94,
+    "file_size": 400
+  },
+  "targets": [
+    {
+      "path": "AGENTS.md",
+      "variant": "rules"
+    },
+    {
+      "path": "GEMINI.md",
+      "variant": "rules"
+    },
+    {
+      "path": ".config/antigravity/instructions.md",
+      "variant": "rules"
+    },
+    {
+      "path": ".kiro/steering/00-project-rules.md",
+      "variant": "rules"
+    },
+    {
+      "path": ".freebuff/rules.md",
+      "variant": "freebuff",
+      "limit": 64000,
+      "inventory": {
+        "skills": ".agents/skills",
+        "hooks": ".kiro/hooks"
+      }
+    }
+  ],
+  "overrides": []
+}

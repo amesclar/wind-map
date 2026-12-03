@@ -8,9 +8,9 @@
 export const GOOGLE_SATELLITE_ATTRIBUTION = '&copy; <a href="https://www.google.com/maps">Google</a>';
 export const GOOGLE_SATELLITE_ATTRIBUTION_TEXT = '© Google';
 export const GOOGLE_MAP_EXPORT_DISABLED_TOOLTIP =
-  'Export is disabled on Google Maps. Switch to OSM, CARTO, or NOAA chart to export.';
+  'Export is disabled on Google Maps. Switch to OSM, CARTO, NOAA chart or Esri Satellite to export.';
 export const GOOGLE_MAP_EXPORT_DISABLED_REASON =
-  'Map image/PDF export is disabled on Google Maps due to licensing restrictions. Switch to OSM, CARTO, or NOAA chart to export.';
+  'Map image/PDF export is disabled on Google Maps due to licensing restrictions. Switch to OSM, CARTO, NOAA chart or Esri Satellite to export.';
 
 export interface GoogleSessionData {
   session: string;

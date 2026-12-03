@@ -91,6 +91,20 @@ describe('buildExportFooter (SCRUM-116)', () => {
     expect(withWaves.endsWith('· Wind Map v0.12.0')).toBe(true);
   });
 
+  it('credits NOAA nowCOAST only while the satellite clouds are on (SCRUM-499)', () => {
+    const base = {
+      unitSystem: 'imperial' as const,
+      speedUnit: 'knots' as const,
+      attribution: '© OpenStreetMap contributors © CARTO',
+      version: '0.15.0',
+    };
+
+    expect(buildExportFooter(base)).not.toContain('nowCOAST');
+    const withClouds = buildExportFooter({ ...base, clouds: true });
+    expect(withClouds).toContain('Satellite clouds © NOAA nowCOAST');
+    expect(withClouds.endsWith('· Wind Map v0.15.0')).toBe(true);
+  });
+
   it('carries the units, attribution and app version', () => {
     expect(
       buildExportFooter({

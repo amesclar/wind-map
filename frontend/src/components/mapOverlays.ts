@@ -87,6 +87,67 @@ export const NONNA_MIN_ZOOM = 8;
 /** NONNA 10 is published to z12; above that the z12 tiles upscale instead of coming back blank. */
 export const NONNA_MAX_NATIVE_ZOOM = 12;
 
+/**
+ * NOAA GOES infrared clouds (SCRUM-499): the opt-in weather overlay the SCRUM-498 spike recommended.
+ * nowCOAST is keyless and its imagery is public domain, so there is no banner, notice or export
+ * restriction to carry. Measured 2026-12-02: a GetMap over the Salish Sea answers 200 `image/png`
+ * with `access-control-allow-origin: *` and `cache-control: max-age=600`, so no proxy is needed and
+ * the canvas export can capture the tiles.
+ */
+export const CLOUD_URL = 'https://nowcoast.noaa.gov/geoserver/ows';
+/** GOES-East and GOES-West longwave infrared (Band 14, 11.2 µm), a composite refreshed every 5 min. */
+export const CLOUD_LAYERS = 'satellite:goes_longwave_imagery';
+const CLOUD_ATTRIBUTION = '&copy; <a href="https://nowcoast.noaa.gov/">NOAA nowCOAST</a>';
+/** Plain-text credit for the exported footer and the settings row (attribution is requested). */
+export const CLOUD_ATTRIBUTION_TEXT = 'Satellite clouds © NOAA nowCOAST';
+/**
+ * Above the base tiles (200) and the charts (205) and below the depth shading (208), the aids (210)
+ * and the wind layers (250), so the clouds hide no navigation detail and no wind field.
+ */
+export const CLOUD_PANE = 'cloudPane';
+/**
+ * Every GetMap answer is opaque greyscale - measured 2026-12-02: no transparent pixel at all, and
+ * luminance 150-210 - so it needs a treatment, not full strength. Over a dark base the grey sheet
+ * is a visible veil at 0.6 (a real CARTO z10 tile, mean luminance 48, becomes 132 and keeps 40 % of
+ * its contrast). Over a light base the same sheet is invisible: composited at 0.45 on the z12 paper
+ * chart (mean 211) the image does not change (199 against 211) and no cloud reads, while at 0.9 the
+ * chart is washed out. Light bases therefore get `multiply` (`CLOUD_MULTIPLY_CLASS`), where a
+ * light-grey cloud darkens the map and leaves its ink legible.
+ */
+export const CLOUD_OPACITY_ON_DARK = 0.6;
+export const CLOUD_OPACITY_ON_LIGHT = 0.8;
+/**
+ * The class that makes a light base shade rather than fade: the imagery is a light-grey sheet, so
+ * multiplying it dims the map by 60-80 % of the cloud's value and the cloud field reads as shading,
+ * while every label, sounding and contour keeps its contrast. The capture repeats it in canvas.
+ */
+export const CLOUD_MULTIPLY_CLASS = 'cloud-tiles-multiply';
+/**
+ * The clouds never request a time dimension: nowCOAST serves the latest composite by default.
+ * `lightBase` picks the treatment: a plain fade over the dark bases, `multiply` over the charts,
+ * OSM Light and any future light sheet, where a fade cannot be seen at all.
+ */
+export function cloudLayerConfig(lightBase = false): TileLayerConfig {
+  return {
+    kind: 'wms',
+    url: CLOUD_URL,
+    options: {
+      layers: CLOUD_LAYERS,
+      format: 'image/png',
+      transparent: true,
+      // 1.3.0 sends `CRS=`; without EPSG:3857 the service's 4326 default puts lat before lon.
+      version: '1.3.0',
+      crs: L.CRS.EPSG3857,
+      attribution: CLOUD_ATTRIBUTION,
+      pane: CLOUD_PANE,
+      opacity: lightBase ? CLOUD_OPACITY_ON_LIGHT : CLOUD_OPACITY_ON_DARK,
+      ...(lightBase ? { className: CLOUD_MULTIPLY_CLASS } : {}),
+      crossOrigin: true,
+      maxZoom: 19,
+    },
+  };
+}
+
 /** WMS request for the CHS NONNA overlay, drawn at `NONNA_OPACITY` in its own pane. */
 export function nonnaLayerConfig(): TileLayerConfig {
   return {

@@ -10,7 +10,7 @@ import leaflet, {
   markerAt,
   resetLeafletMock,
 } from '../test/leafletMock';
-import { CHART_MIN_ZOOM, CHART_PANE, NONNA_PANE } from './mapTiles';
+import { CHART_MIN_ZOOM, CHART_PANE, CLOUD_PANE, ESRI_TILE_URL, NONNA_PANE } from './mapTiles';
 import * as api from '../api/client';
 
 vi.mock('leaflet', () => import('../test/leafletMock'));
@@ -178,6 +178,79 @@ describe('MapView B.C. depth overlay (SCRUM-205)', () => {
   });
 });
 
+describe('MapView satellite clouds overlay (SCRUM-499)', () => {
+  const cloudCalls = () =>
+    leaflet.tileLayer.wms.mock.calls.filter(
+      ([, options]) => (options as { pane?: string } | undefined)?.pane === CLOUD_PANE,
+    );
+
+  it('draws the GOES WMS in its own pane above the chart and below the aids, and removes it', async () => {
+    vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
+    const { rerender } = render(<MapView {...baseProps} locations={[]} cloudsVisible />);
+
+    await waitFor(() => expect(cloudCalls()).toHaveLength(1));
+    expect(cloudCalls()[0][0]).toBe('https://nowcoast.noaa.gov/geoserver/ows');
+    expect((cloudCalls()[0][1] as { layers?: string }).layers).toBe('satellite:goes_longwave_imagery');
+
+    const pane = currentMap().panes[CLOUD_PANE];
+    expect(pane.style.zIndex).toBe('207');
+    expect(pane.style.pointerEvents).toBe('none');
+
+    const layer = leaflet.tileLayer.wms.mock.results[leaflet.tileLayer.wms.mock.calls.indexOf(cloudCalls()[0])]
+      .value as { remove: ReturnType<typeof vi.fn> };
+
+    rerender(<MapView {...baseProps} locations={[]} cloudsVisible={false} />);
+    await waitFor(() => expect(layer.remove).toHaveBeenCalled());
+  });
+
+  it('shades a light base instead of fading it, and switches when the base changes (SCRUM-499)', async () => {
+    vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
+    const { rerender } = render(
+      <MapView {...baseProps} locations={[]} tileLayerType="paper_chart" cloudsVisible />,
+    );
+
+    await waitFor(() => expect(cloudCalls()).toHaveLength(1));
+    const light = cloudCalls()[0][1] as { className?: string; opacity?: number };
+    expect(light.className).toBe('cloud-tiles-multiply');
+    expect(light.opacity).toBe(0.8);
+
+    rerender(<MapView {...baseProps} locations={[]} tileLayerType="carto_dark" cloudsVisible />);
+    await waitFor(() => expect(cloudCalls()).toHaveLength(2));
+    const dark = cloudCalls()[1][1] as { className?: string; opacity?: number };
+    expect(dark.className).toBeUndefined();
+    expect(dark.opacity).toBe(0.6);
+  });
+
+  it('adds no cloud layer when it is off', async () => {
+    vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
+    render(<MapView {...baseProps} locations={[]} />);
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cloudCalls()).toHaveLength(0);
+  });
+
+  it('logs one clear error on a failed tile and leaves the map usable', async () => {
+    vi.mocked(api.fetchWindGrid).mockResolvedValue([]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<MapView {...baseProps} locations={[]} cloudsVisible />);
+      await waitFor(() => expect(cloudCalls()).toHaveLength(1));
+
+      const layer = createdTileLayers.find((created) => created.options?.pane === CLOUD_PANE)!;
+      layer.fire('tileerror');
+      layer.fire('tileerror');
+
+      const cloudErrors = error.mock.calls.filter((call) => String(call[0]).includes('NOAA GOES'));
+      expect(cloudErrors).toHaveLength(1);
+      expect(String(cloudErrors[0][0])).toContain('could not be loaded');
+      // The map and its base layer are untouched, so a broken service is not a broken app.
+      expect(screen.getByTestId('map-canvas')).toBeTruthy();
+    } finally {
+      error.mockRestore();
+    }
+  });
+});
+
 describe('MapView Seamap base (SCRUM-206)', () => {
   let glLayer: {
     addTo: ReturnType<typeof vi.fn>;
@@ -311,6 +384,23 @@ describe('MapView Seamap base (SCRUM-206)', () => {
     const barbs = () =>
       createdMarkers.filter((marker) => ((marker.icon as { html?: string }).html ?? '').includes('data-wind-barb'));
     await waitFor(() => expect(barbs()).toHaveLength(2));
+  });
+});
+
+describe('MapView Esri base (SCRUM-497)', () => {
+  it("mounts one imagery layer with Esri's {z}/{y}/{x} template and no Google badge", () => {
+    render(<MapView {...baseProps} locations={[]} tileLayerType="esri_satellite" />);
+
+    // Matched on the whole template, not a host substring, which CodeQL flags (SCRUM-497).
+    const layer = createdTileLayers.find((candidate) => candidate.url === ESRI_TILE_URL)!;
+    expect(layer.kind).toBe('xyz');
+    expect(layer.url).toBe(ESRI_TILE_URL);
+    expect(new URL(ESRI_TILE_URL).hostname).toBe('server.arcgisonline.com');
+    expect(ESRI_TILE_URL.endsWith('/tile/{z}/{y}/{x}')).toBe(true);
+    expect(layer.options?.crossOrigin).toBe(true);
+    expect(layer.options?.attribution).toContain('Esri');
+    // The badge is Google's requirement; Esri's credit sits in the Leaflet attribution line.
+    expect(screen.queryByTestId('google-maps-badge')).toBeNull();
   });
 });
 

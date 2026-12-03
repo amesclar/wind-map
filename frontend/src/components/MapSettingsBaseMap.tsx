@@ -2,8 +2,9 @@
  * The base map selector in Map Settings (SCRUM-368).
  *
  * One radio per base: CARTO (key), the two OpenStreetMap opt-ins (SCRUM-333), the NOAA paper chart,
- * the CHS chart (SCRUM-342), Seamap and Google Satellite when the server has a key (SCRUM-311).
- * Each row is a `BaseLayerOption`, so the six choices are six entries and not six blocks of markup.
+ * the CHS chart (SCRUM-342), Seamap, Esri World Imagery (SCRUM-497, no key) and Google Satellite
+ * when the server has a key (SCRUM-311). Each row is a `BaseLayerOption`, so the choices are entries
+ * and not blocks of markup.
  */
 
 import React from 'react';
@@ -160,19 +161,36 @@ export const MapSettingsBaseMap: React.FC<MapSettingsBaseMapProps> = ({
           )}
         />
 
+        {/* SCRUM-497: the imagery base that can be exported, so it needs no key and no server flag. */}
+        <BaseLayerOption
+          layer="esri_satellite"
+          testId="tile-layer-esri-satellite"
+          title={TILE_LAYER_NAMES.esri_satellite}
+          badge={badge(FREE_BADGE.kind, FREE_BADGE.text)}
+          note=<>Tiles © Esri</>
+          checked={tileLayer === 'esri_satellite'}
+          theme={theme}
+          onChange={onChangeTileLayer}
+          info={info(
+            'esri_satellite',
+            'Esri Satellite',
+            'Satellite imagery that exports to PNG, JPEG and PDF, unlike the Google base. No key needed.',
+          )}
+        />
+
         {googleSatelliteEnabled && (
           <BaseLayerOption
             layer="google_satellite"
             testId="tile-layer-google-satellite"
             title={TILE_LAYER_NAMES.google_satellite}
-            badge={badge('free', 'Satellite')}
+            badge={badge('free', 'Hybrid')}
             note="Export unavailable on Google Maps due to licensing restrictions."
             checked={tileLayer === 'google_satellite'}
             theme={theme}
             onChange={onChangeTileLayer}
             info={info(
               'google_satellite',
-              'Satellite',
+              'Google Satellite',
               'High-resolution satellite imagery with coastal roads and place names.',
             )}
           />

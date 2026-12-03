@@ -49,7 +49,7 @@ Map Settings has one radio group for the base map and the overlay toggles beside
 - **OSM Dark / OSM Light (`osm_dark`, `osm_standard`):** keyless OpenStreetMap tiles, the dark one drawn through a CSS filter. They are an opt-in and never the default, and because OSM's policy forbids the pre-emptive tile fetching a range export does, the export dialog disables its **Range** mode on them and says `Time-lapsed exports not supported`.
 - **NOAA (`paper_chart`):** NOAA's Chart Display WMS as the map itself — opaque, so it replaces the base rather than overlaying it — from zoom 12 and clipped at 49.6° N, with the edge drawn and the coverage explained on screen.
 - **OpenWater (`seamap`):** Open Waters' vector nautical style through MapLibre, fetched on the first selection only. The renderer registers with the export readiness, so a capture right after the switch waits for its first paint.
-- **Satellite (`google_satellite`):** Google Map Tiles hybrid imagery over the dark substrate, offered only when the server has `GCP_MAP_KEY` (`/api/map/google-session` proxies the session token and never sends the key to the browser). Export is disabled with the reason, because Google's terms forbid it.
+- **Google Satellite (`google_satellite`):** Google Map Tiles hybrid imagery over the dark substrate, offered only when the server has `GCP_MAP_KEY` (`/api/map/google-session` proxies the session token and never sends the key to the browser). Export is disabled with the reason, because Google's terms forbid it.
 - **Overlays:** the OpenSeaMap seamarks toggle and the CHS NONNA depth toggle are layers, not bases, so they never appear in the radio group. Both are off by default.
 
 To stop the container:

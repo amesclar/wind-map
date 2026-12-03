@@ -59,6 +59,14 @@ export {
   seamapLayerConfig,
 } from './mapChartSources';
 export {
+  CLOUD_ATTRIBUTION_TEXT,
+  CLOUD_LAYERS,
+  CLOUD_MULTIPLY_CLASS,
+  CLOUD_OPACITY_ON_DARK,
+  CLOUD_OPACITY_ON_LIGHT,
+  CLOUD_PANE,
+  CLOUD_URL,
+  cloudLayerConfig,
   NONNA_ATTRIBUTION_TEXT,
   NONNA_DERIVATIVE_NOTICE,
   NONNA_LAYERS,
@@ -109,13 +117,28 @@ export const TILE_LAYER_NAMES: Record<MapTileLayer, string> = {
   paper_chart: 'NOAA',
   chs_chart: 'CHS',
   seamap: 'OpenWater',
-  google_satellite: 'Satellite',
+  google_satellite: 'Google Satellite',
+  esri_satellite: 'Esri Satellite',
 };
 
 export const tileLayerName = (layer: MapTileLayer): string => TILE_LAYER_NAMES[layer];
 
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const CARTO_ATTRIBUTION = `${OSM_ATTRIBUTION} &copy; <a href="https://carto.com/attributions">CARTO</a>`;
+
+/**
+ * Esri World Imagery (SCRUM-497): the imagery base that may be exported. SCRUM-307 recommended it
+ * over Google precisely because capturing its tiles is allowed, and arcgisonline answers
+ * `Access-Control-Allow-Origin: *` (measured 2026-12-02), so the canvas capture is not tainted and
+ * both export modes stay open. Its template orders y before x, unlike CARTO and OSM.
+ */
+export const ESRI_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+export const ESRI_MAX_ZOOM = 19;
+export const ESRI_ATTRIBUTION =
+  'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community';
+export const ESRI_ATTRIBUTION_TEXT =
+  'Tiles © Esri — Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community';
 
 /**
  * The Foundation's own tiles (SCRUM-333, restored after SCRUM-301 removed them). Their terms permit
@@ -173,6 +196,7 @@ export function attributionText(layer: MapTileLayer): string {
   if (layer === 'chs_chart') return `${CHS_ATTRIBUTION_TEXT} · ${CHS_NOTICE}`;
   if (layer === 'seamap') return `${SEAMAP_ATTRIBUTION_TEXT} · ${SEAMAP_NOTICE}`;
   if (layer === 'google_satellite') return GOOGLE_SATELLITE_ATTRIBUTION_TEXT;
+  if (layer === 'esri_satellite') return ESRI_ATTRIBUTION_TEXT;
   if (isOsmLayer(layer)) return OSM_ATTRIBUTION_TEXT;
   // CARTO's credit is ODbL on its data, so both names are required (SCRUM-301).
   return '© OpenStreetMap contributors © CARTO';
@@ -192,7 +216,7 @@ export function tileLayerConfig(
   cartoApiKey?: string,
 ): Extract<TileLayerConfig, { kind: 'vector' }>;
 export function tileLayerConfig(
-  layer: 'carto_dark' | 'osm_dark' | 'osm_standard' | 'google_satellite',
+  layer: 'carto_dark' | 'osm_dark' | 'osm_standard' | 'google_satellite' | 'esri_satellite',
   cartoApiKey?: string,
   googleTileUrl?: string,
 ): Extract<TileLayerConfig, { kind: 'xyz' }>;
@@ -247,6 +271,12 @@ export function tileLayerConfig(
         kind: 'xyz',
         url: googleTileUrl || '',
         options: { attribution: GOOGLE_SATELLITE_ATTRIBUTION, maxZoom: 21, crossOrigin: true },
+      };
+    case 'esri_satellite':
+      return {
+        kind: 'xyz',
+        url: ESRI_TILE_URL,
+        options: { attribution: ESRI_ATTRIBUTION, maxZoom: ESRI_MAX_ZOOM, crossOrigin: true },
       };
   }
 }
