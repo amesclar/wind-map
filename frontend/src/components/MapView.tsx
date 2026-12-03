@@ -15,7 +15,8 @@ import { WaveOverlay } from './WaveOverlay';
 import { MapLegend } from './MapLegend';
 import { MapNotices } from './MapNotices';
 import type { GridWindPoint, SelectedGridPoint } from '../types';
-import { useWindGrid } from '../hooks/useWindGrid';
+import { BARB_SPACING_PX, SLOW_BARB_SPACING_PX, useWindGrid } from '../hooks/useWindGrid';
+import { useSlowLink } from '../hooks/useSlowLink';
 import { useCurrentGrid } from '../hooks/useCurrentGrid';
 import { useWaveGrid } from '../hooks/useWaveGrid';
 import { isLightBase, seamarksShownFor } from './mapTiles';
@@ -150,6 +151,8 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // One grid fetch per view change, shared by every layer that draws it (SCRUM-122);
   // either layer keeps it alive (SCRUM-124).
+  // A metered or slow link asks for fewer barbs (SCRUM-520): the same field, not a new one.
+  const slowLink = useSlowLink();
   const gridPoints = useWindGrid(
     mapInstance,
     selectedModel,
@@ -161,6 +164,7 @@ export const MapView: React.FC<MapViewProps> = ({
     refreshSeq,
     handleGridError,
     onGridRateLimited,
+    slowLink ? SLOW_BARB_SPACING_PX : BARB_SPACING_PX,
   );
   // A response replaces the empty layer, so the failure notice goes with it.
   useEffect(() => {
