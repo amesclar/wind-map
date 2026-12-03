@@ -24,6 +24,7 @@ import { buildRefreshHint } from './utils/refreshHint';
 import { getCurrentPosition } from './utils/geolocation';
 import { GOOGLE_MAP_EXPORT_DISABLED_TOOLTIP, tileLayerName } from './components/mapTiles';
 import { AppDialogs } from './components/AppDialogs';
+import { OfflineNotice } from './components/OfflineNotice';
 
 /**
  * Session-only id for the place the search box found (SCRUM-344). Saved rows are positive, so it
@@ -324,6 +325,9 @@ export const App: React.FC = () => {
         refreshError={refreshError}
         mapZoom={mapZoom}
       />
+
+      {/* The browser lost its connection: the data on screen is no longer current (SCRUM-522). */}
+      <OfflineNotice />
 
       <main className="flex-1 flex flex-col min-h-0 w-full">
         <div className="relative flex-1 min-h-0">

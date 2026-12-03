@@ -8,6 +8,7 @@ import {
   fetchWindGrid,
   parseQuotaExhausted,
   parseRateLimited,
+  requestFailure,
   searchGeocode,
 } from './client';
 
@@ -43,6 +44,47 @@ function sent(requestUrl: string): string {
 
 const gridFailure = (body: Record<string, unknown>, status: number) =>
   http.get('*/api/weather/grid', () => HttpResponse.json(body, { status }));
+
+// ---------------------------------------------------------------------------
+// request timeout (SCRUM-522)
+// ---------------------------------------------------------------------------
+
+describe('a request that outlasts its timeout', () => {
+  const params = {
+    min_lat: 47.0,
+    max_lat: 49.0,
+    min_lon: -123.0,
+    max_lon: -121.0,
+    cols: 3,
+    rows: 2,
+  };
+
+  it('fails with an ApiError the UI can show, not a hanging spinner', () => {
+    const error = requestFailure(new DOMException('The operation timed out.', 'TimeoutError'), 'Failed');
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(408);
+    expect(error.message).toContain('timed out');
+  });
+
+  it('leaves a network refusal as it is', () => {
+    const refused = new TypeError('Failed to fetch');
+
+    expect(requestFailure(refused, 'Failed')).toBe(refused);
+    expect(requestFailure('a string', 'Failed').message).toBe('Failed');
+  });
+
+  it('lets the caller abort, which is not a timeout', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const error = await fetchWindGrid(params, { signal: controller.signal }).catch(
+      (err: unknown) => err,
+    );
+
+    expect((error as Error).name).toBe('AbortError');
+  });
+});
 
 // ---------------------------------------------------------------------------
 // fetchWindGrid
