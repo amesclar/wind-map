@@ -34,6 +34,14 @@ def test_presets_the_settings_the_image_needs():
     assert "api/weather/grid" in text
 
 
+def test_stubs_geolocation_before_the_app_starts():
+    # Startup would otherwise wait out its 4 s timeout before the Oak Harbor fallback (SCRUM-516).
+    text = script()
+    assert "navigator, 'geolocation'" in text
+    assert "value: undefined" in text
+    assert text.index("navigator, 'geolocation'") < text.index("page.goto")
+
+
 def test_checks_the_container_and_names_the_rebuild():
     text = script()
     assert "/api/health" in text

@@ -20,6 +20,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://127.0.0.1:5055',
+    // The app asks for the startup position; the suite relies on the Oak Harbor fallback, so the
+    // denial is declared rather than left to Playwright's default (SCRUM-516). No spec needs the
+    // permission, and an empty set keeps a prompt from ever appearing in a headed run.
+    permissions: [],
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'off',
