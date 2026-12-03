@@ -39,6 +39,13 @@ describe('index.html', () => {
     expect(html).toContain('<link rel="dns-prefetch" href="https://tile.openstreetmap.org" />');
   });
 
+  it('opts into the safe-area inset the shell pads for (SCRUM-532)', () => {
+    // `env(safe-area-inset-top)` is 0 unless the viewport opts into `cover`, so the padding the
+    // shell applies (SCRUM-521) never applied in Safari: on an iPad the header was drawn under the
+    // top bar, and the feedback dialog under it too.
+    expect(html).toMatch(/<meta name="viewport" content="[^"]*viewport-fit=cover/);
+  });
+
   it('keeps Leaflet out of the shell, since main.tsx imports its CSS', () => {
     expect(html).not.toContain('leaflet.css');
   });
