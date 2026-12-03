@@ -1,6 +1,6 @@
 """The public share page stays outside the app and keeps its link-preview tags (SCRUM-382).
 
-A texted link used to preview as a bare URL over a 401 prompt. The page that fixes that is static
+A texted link used to preview as a bare URL instead of a card. The page that fixes that is static
 HTML in `share/`, published by GitHub Pages; the app never serves it, and these tests keep it that
 way as well as catching a hand-edited page that loses the tags messengers read.
 """
@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from backend.app import config
+from backend.app.main import app
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARE = ROOT / "share"
@@ -48,13 +49,13 @@ def page() -> _Meta:
     return parser
 
 
-def test_the_app_never_serves_the_share_page(client, monkeypatch):
-    # If /share answered 200 the page would be inside the app and behind the same password the
-    # share page exists to avoid.
-    monkeypatch.setattr(config, "APP_PASSWORD", "a-password-nobody-has")
-
-    assert client.get("/share").status_code == 401
-    assert client.get("/share/").status_code == 401
+def test_the_app_never_serves_the_share_page():
+    """The page belongs to GitHub Pages; the app's build and routes must not carry it (SCRUM-514)."""
+    # `/share` falls through to the SPA shell like any client-side route, so what matters is that
+    # the build has no share page to serve and no route names one.
+    assert not (config.STATIC_DIR / "share").exists()
+    # Included routers carry no `path` of their own; the app's own routes and the catch-all do.
+    assert not any(getattr(route, "path", "").startswith("/share") for route in app.routes)
 
 
 def test_the_page_carries_the_preview_tags_messengers_read(page):

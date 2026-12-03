@@ -10,7 +10,6 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app import config
-from backend.app.auth import BasicAuthMiddleware
 from backend.app.config import APP_VERSION, CARTO_API_KEY, CORS_ORIGINS, STATIC_DIR
 from backend.app.database import clean_expired_cache, init_db
 from backend.app.net import client_ip
@@ -67,10 +66,6 @@ if CORS_ORIGINS:
         allow_headers=["Content-Type"],
     )
 
-# Shared-password protection for the public deployment (SCRUM-134). It is a no-op while
-# APP_PASSWORD is unset, and it wraps CORS because it is added last.
-app.add_middleware(BasicAuthMiddleware)
-
 
 def cache_control_for(path: str, content_type: str) -> str | None:
     """Cache policy for the built frontend (SCRUM-241).
@@ -96,7 +91,7 @@ async def static_cache_policy(request: Request, call_next):
     return response
 
 
-# The cheap defences for a single-page app behind one shared password (SCRUM-272). The policy
+# The cheap defences for the public single-page app (SCRUM-272). The policy
 # lists what the app actually loads: its own bundle and hashed assets, inline style attributes
 # (Leaflet and the Vite build both set them), tiles and upstream services over https, and the
 # blob:/data: URLs the map export's canvas work uses.
@@ -111,7 +106,7 @@ SECURITY_HEADERS = {
     # Cloud Run serves every request over HTTPS, so this can be set here rather than at a load
     # balancer the project does not run (SCRUM-360). Two years, subdomains included: browser
     # geolocation and the map's own https calls are unaffected, and a downgrade to http would
-    # fail closed instead of leaking the shared password in a redirect.
+    # fail closed instead of letting a request continue in the clear.
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
     # The app asks for browser geolocation on startup and uses nothing else a browser permission
     # covers, so every other feature is refused by policy rather than by the user (SCRUM-360).

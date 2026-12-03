@@ -139,7 +139,7 @@ def test_weather_for_unknown_location_is_404(client, open_meteo):
 
 
 def test_every_response_carries_the_security_headers(client):
-    # A single-page app behind one shared password had none of these (SCRUM-272).
+    # The public single-page app had none of these before SCRUM-272.
     response = client.get("/api/health")
 
     assert response.headers["x-content-type-options"] == "nosniff"
