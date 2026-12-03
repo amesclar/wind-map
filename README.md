@@ -95,7 +95,8 @@ wind-map/
     │   │                        # useForecast.ts (useAllWeather), useWindGrid.ts, useCurrentGrid.ts (240 h
     │   │                        # guard, abort, silent failure), useWaveGrid.ts, useMapExport.ts (capture &
     │   │                        # ranges), useBaseLayers.ts (bases, chart, seamarks & depth), useDataRefresh.ts,
-    │   │                        # useModelAvailability.ts, useFeedbackAttachments.ts (the feedback drop zone),
+    │   │                        # useModelAvailability.ts, useSlowLink.ts (Save-Data and 2G, SCRUM-520),
+    │   │                        # useFeedbackAttachments.ts (the feedback drop zone),
     │   │                        # useBodyScrollLock.ts (pins the page while a dialog is open),
     │   │                        # useVisualViewport.ts (the shell fills the visible window, SCRUM-393),
     │   │                        # useWindowScrollPin.ts (holds the page at the top around the dialog, SCRUM-404),
