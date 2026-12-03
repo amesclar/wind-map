@@ -15,8 +15,13 @@ def test_deploy_injects_every_runtime_secret():
     """A deploy that names only some secrets detaches the rest from the service."""
     secrets_line = _line_containing(WORKFLOW.read_text(encoding="utf-8"), "--set-secrets=")
 
-    for secret in ("APP_PASSWORD", "CARTO_API_KEY", "JIRA_API_TOKEN", "GCP_MAP_KEY"):
+    for secret in ("CARTO_API_KEY", "JIRA_API_TOKEN", "GCP_MAP_KEY"):
         assert f"{secret}={secret}:latest" in secrets_line
+
+
+def test_deploy_attaches_no_password_secret():
+    """The app is open (SCRUM-514), so the retired shared password must not come back."""
+    assert "APP_PASSWORD" not in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_deploy_passes_the_jira_settings_feedback_needs():

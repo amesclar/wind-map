@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Provision the Google Cloud resources Cloud Run and Litestream need (SCRUM-135).
-# Idempotent: resources that already exist are left alone and an existing password is never rotated.
+# Idempotent: resources that already exist are left alone and existing secrets are never rotated.
 #
 #   gcloud auth login
 #   gcloud config set project wind-app-515017
-#   scripts/gcp-provision.sh                      # generates the shared password
-#   APP_PASSWORD='...' scripts/gcp-provision.sh   # uses the given shared password
+#   scripts/gcp-provision.sh                      # provisions the bucket, the runner and its access
 #   CARTO_API_KEY='...' scripts/gcp-provision.sh  # also stores the optional CARTO key
 #   GCP_MAP_KEY='...' scripts/gcp-provision.sh    # also stores the Google Maps key
 set -euo pipefail
@@ -15,7 +14,6 @@ REGION="${GCP_REGION:-us-west1}"
 BUCKET="${LITESTREAM_BUCKET:-wind-map-litestream-${PROJECT}}"
 SERVICE_ACCOUNT="${RUN_SERVICE_ACCOUNT:-wind-map-runner@${PROJECT}.iam.gserviceaccount.com}"
 SERVICE_ACCOUNT_ID="${SERVICE_ACCOUNT%%@*}"
-PASSWORD_SECRET="APP_PASSWORD"
 CARTO_SECRET="CARTO_API_KEY"
 JIRA_SECRET="JIRA_API_TOKEN"
 GOOGLE_SECRET="GCP_MAP_KEY"
@@ -55,17 +53,6 @@ cat >"$lifecycle" <<'JSON'
 JSON
 gcloud storage buckets update "gs://$BUCKET" --project="$PROJECT" --lifecycle-file="$lifecycle" --quiet
 echo "    uniform access, public access prevention, 7-day abort of unfinished uploads"
-
-echo "==> Secret $PASSWORD_SECRET"
-if gcloud secrets describe "$PASSWORD_SECRET" --project="$PROJECT" >/dev/null 2>&1; then
-  echo "    exists; the stored password is unchanged"
-else
-  password="${APP_PASSWORD:-$(openssl rand -hex 24)}"
-  printf '%s' "$password" | gcloud secrets create "$PASSWORD_SECRET" --project="$PROJECT" \
-    --replication-policy="automatic" --data-file=- --quiet >/dev/null
-  unset password
-  echo "    created; read it with: gcloud secrets versions access latest --secret=$PASSWORD_SECRET --project=$PROJECT"
-fi
 
 echo "==> Secret $CARTO_SECRET (optional)"
 if [ -n "${CARTO_API_KEY:-}" ]; then
@@ -131,7 +118,7 @@ echo "==> IAM"
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --project="$PROJECT" \
   --member="serviceAccount:$SERVICE_ACCOUNT" --role="roles/storage.objectAdmin" --quiet >/dev/null
 echo "    roles/storage.objectAdmin on gs://$BUCKET"
-for secret in "$PASSWORD_SECRET" "$CARTO_SECRET" "$JIRA_SECRET" "$GOOGLE_SECRET"; do
+for secret in "$CARTO_SECRET" "$JIRA_SECRET" "$GOOGLE_SECRET"; do
   if gcloud secrets describe "$secret" --project="$PROJECT" >/dev/null 2>&1; then
     gcloud secrets add-iam-policy-binding "$secret" --project="$PROJECT" \
       --member="serviceAccount:$SERVICE_ACCOUNT" \
@@ -191,14 +178,27 @@ gcloud storage cat "gs://$BUCKET/_provision-check.txt" --project="$PROJECT" \
 gcloud storage rm "gs://$BUCKET/_provision-check.txt" --project="$PROJECT" \
   --impersonate-service-account="$SERVICE_ACCOUNT" --quiet
 echo "    bucket: wrote, read and deleted a probe object"
-gcloud secrets versions access latest --secret="$PASSWORD_SECRET" --project="$PROJECT" \
-  --impersonate-service-account="$SERVICE_ACCOUNT" >/dev/null
-echo "    secrets: read $PASSWORD_SECRET"
+# Whichever optional secret exists proves the runner can read Secret Manager; the app reads the
+# same access for its map keys and the Jira token (the shared password is gone, SCRUM-514).
+probe_secret=""
+for secret in "$CARTO_SECRET" "$JIRA_SECRET" "$GOOGLE_SECRET"; do
+  if gcloud secrets describe "$secret" --project="$PROJECT" >/dev/null 2>&1; then
+    probe_secret="$secret"
+    break
+  fi
+done
+if [ -n "$probe_secret" ]; then
+  gcloud secrets versions access latest --secret="$probe_secret" --project="$PROJECT" \
+    --impersonate-service-account="$SERVICE_ACCOUNT" >/dev/null
+  echo "    secrets: read $probe_secret"
+else
+  echo "    secrets: none configured, nothing to read"
+fi
 
 echo
 echo "Cloud Run (SCRUM-136, SCRUM-190) needs:"
 echo "  --service-account=$SERVICE_ACCOUNT"
 echo "  --set-env-vars=LITESTREAM_BUCKET=$BUCKET"
-echo "  --set-secrets=APP_PASSWORD=${PASSWORD_SECRET}:latest,CARTO_API_KEY=${CARTO_SECRET}:latest,JIRA_API_TOKEN=${JIRA_SECRET}:latest,GCP_MAP_KEY=${GOOGLE_SECRET}:latest"
+echo "  --set-secrets=CARTO_API_KEY=${CARTO_SECRET}:latest,JIRA_API_TOKEN=${JIRA_SECRET}:latest,GCP_MAP_KEY=${GOOGLE_SECRET}:latest"
 echo "  (in-app feedback also needs JIRA_BASE_URL and JIRA_EMAIL; the workflow sets all of it)"
 echo "  (GCP_MAP_KEY enables the Google Satellite basemap; without it the option stays hidden)"

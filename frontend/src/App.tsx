@@ -205,8 +205,7 @@ export const App: React.FC = () => {
     async function init() {
       try {
         // The four independent requests go out together (SCRUM-284): they used to run strictly in
-        // series, so the map focus and the model selector waited for the sum of every round trip —
-        // each of which is a Basic Auth challenge on the public deployment.
+        // series, so the map focus and the model selector waited for the sum of every round trip.
         const positionPromise = getCurrentPosition();
         const [config, availableModels, saved] = await Promise.all([
           fetchAppConfig(),
