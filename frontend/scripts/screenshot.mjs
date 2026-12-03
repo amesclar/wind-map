@@ -11,6 +11,9 @@
  *     cd frontend && npm run screenshot
  *
  * SCREENSHOT_URL, SCREENSHOT_OUTPUT and SCREENSHOT_SETTLE_MS override the defaults.
+ *
+ * Geolocation is stubbed away before the app starts (SCRUM-516): the capture frames the Oak Harbor
+ * fallback instead of waiting on the startup position, and it never asks for the permission.
  */
 import { chromium } from '@playwright/test';
 import { mkdir, stat } from 'node:fs/promises';
@@ -41,6 +44,10 @@ async function main() {
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
+      // Startup asks for the user's position and waits out a 4 s timeout before falling back to Oak
+      // Harbor, and a headed browser can raise the permission prompt (SCRUM-516). The capture wants
+      // that fallback frame, so the API is removed before the app reads it.
+      Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true });
       localStorage.setItem('wind_color_overlay_visible', 'true');
       localStorage.setItem('wind_overlay_visible', 'true');
       localStorage.setItem('map_tile_layer', 'carto_dark');
