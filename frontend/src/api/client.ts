@@ -20,6 +20,9 @@ export type { GridWindPoint } from '../types';
 
 const API_BASE = '/api';
 
+/** Longest a single response may take before the request is abandoned (SCRUM-522). */
+export const REQUEST_TIMEOUT_MS = 15_000;
+
 /** Error for a non-2xx API response. `status` lets callers tell a 404 from a 502. */
 export class ApiError extends Error {
   constructor(
@@ -31,6 +34,18 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+/**
+ * Map a `fetch` rejection to what `request()` throws (SCRUM-522): the timeout signal's own
+ * DOMException becomes an ApiError the UI can show, while the caller's abort and a network
+ * refusal are propagated unchanged, because the hooks tell those apart by their name.
+ */
+export function requestFailure(err: unknown, errorMessage: string): Error {
+  if (err instanceof DOMException && err.name === 'TimeoutError') {
+    return new ApiTimeoutError(errorMessage);
+  }
+  return err instanceof Error ? err : new Error(errorMessage);
 }
 
 export interface QuotaExhausted {
@@ -46,6 +61,14 @@ export function parseQuotaExhausted(err: unknown): QuotaExhausted | null {
   const { code, reset_at: resetAt } = detail as { code?: unknown; reset_at?: unknown };
   if (code !== 'open_meteo_quota_exhausted') return null;
   return { resetAt: typeof resetAt === 'string' ? resetAt : null };
+}
+
+/** A request that outlasted REQUEST_TIMEOUT_MS, so the spinner ends and the UI can say so. */
+export class ApiTimeoutError extends ApiError {
+  constructor(message: string) {
+    super(`${message}: the connection timed out`, 408);
+    this.name = 'ApiTimeoutError';
+  }
 }
 
 export interface RateLimited {
@@ -97,7 +120,18 @@ async function request<T>(
   errorMessage: string,
   { params, init, signal }: { params?: Params; init?: RequestInit; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const res = await fetch(url(path, params), { ...init, signal });
+  // A stalled link must not leave the map spinning forever: the request gives up after
+  // REQUEST_TIMEOUT_MS, while the caller's own signal still aborts it at once (SCRUM-522).
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(url(path, params), {
+      ...init,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  } catch (err) {
+    throw requestFailure(err, errorMessage);
+  }
   if (!res.ok) {
     let detail: unknown;
     try {
