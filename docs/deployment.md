@@ -57,23 +57,15 @@ To stop the container:
 docker stop wind-map && docker rm wind-map
 ```
 
-### Password Protection and Litestream Replication
+### Litestream Replication
 
-The container is ready for the public Google Cloud Run deployment (`SCRUM-133`). Two environment
-variables control that mode; neither is needed for local use.
+The container is ready for the public Google Cloud Run deployment (`SCRUM-133`), and the app is
+open: there is no password to set, so `docker run`, `npm run dev` and the deployed service serve
+every route to anyone (`SCRUM-514`).
 
-- **`APP_PASSWORD`** turns on HTTP Basic authentication for every route except `GET /api/health`.
-  The username is ignored and one password is shared. Unset (the default) means open access, so
-  `docker run`, `npm run dev` and the test suite behave exactly as before. The container never logs
-  the password or the `Authorization` header.
 - **`LITESTREAM_BUCKET`** turns on Litestream, which replicates `/app/data/wind_map.db` to that GCS
   bucket (`litestream.yml`) and restores it when a new instance starts with no database
   (`scripts/docker-entrypoint.sh`). Unset, the entrypoint runs Uvicorn directly.
-
-```bash
-# Local container with a password, no replication
-docker run -d -p 5005:5005 -e APP_PASSWORD="$APP_PASSWORD" -v wind_data:/app/data --name wind-map wind-map
-```
 
 Google Cloud authentication for the bucket comes from Application Default Credentials of the
 runtime service account; no key file is baked into the image.
@@ -81,31 +73,28 @@ runtime service account; no key file is baked into the image.
 ### Google Cloud Infrastructure
 
 `scripts/gcp-provision.sh` creates the stage-2 resources in project `wind-app-515017` (SCRUM-135).
-It is idempotent, so running it again changes nothing and never rotates the stored password.
+It is idempotent, so running it again changes nothing and never rotates a stored secret.
 
 ```bash
-scripts/gcp-provision.sh                      # generates the shared password
-APP_PASSWORD='...' scripts/gcp-provision.sh   # or uses a password you choose
+scripts/gcp-provision.sh                      # the bucket, the runner and its access
 CARTO_API_KEY='...' scripts/gcp-provision.sh  # optional, stores the CARTO key too
+GCP_MAP_KEY='...' scripts/gcp-provision.sh    # optional, stores the Google Maps key too
 ```
 
 It provisions:
 
 - the private bucket `gs://wind-map-litestream-wind-app-515017` in `us-west1`, with uniform
   bucket-level access, public access prevention and a 7-day abort of unfinished uploads;
-- the Secret Manager secrets `APP_PASSWORD`, and `CARTO_API_KEY` and `JIRA_API_TOKEN` when values
-  are supplied;
+- the Secret Manager secrets `CARTO_API_KEY`, `JIRA_API_TOKEN` and `GCP_MAP_KEY` when values are
+  supplied;
 - the service account `wind-map-runner@wind-app-515017.iam.gserviceaccount.com`, with
   `roles/storage.objectAdmin` on the bucket and `roles/secretmanager.secretAccessor` on the secrets.
 
 It finishes by impersonating that service account to write, read and delete a probe object in the
-bucket and to read `APP_PASSWORD`, which is the access the deployed container gets. For that check
-the script grants your own account `roles/iam.serviceAccountTokenCreator` on the runner; the deployed
-container does not use it. The password is never printed; read it with:
-
-```bash
-gcloud secrets versions access latest --secret=APP_PASSWORD --project=wind-app-515017
-```
+bucket and to read one of the configured secrets, which is the access the deployed container gets.
+For that check the script grants your own account `roles/iam.serviceAccountTokenCreator` on the
+runner; the deployed container does not use it. Secret values are never printed; read one with
+`gcloud secrets versions access latest --secret=<NAME> --project=wind-app-515017`.
 
 ### Self-Hosted Open-Meteo Fallback
 
@@ -236,9 +225,9 @@ app already attributes.
 
 ### Google Cloud Run Deployment
 
-The public deployment runs the same image on Cloud Run behind HTTP Basic Auth, with SQLite
-replicated to the bucket above (SCRUM-136). It is live at
-<https://wind-map-qhtz2eay6a-uw.a.run.app> (username ignored, password from Secret Manager).
+The public deployment runs the same image on Cloud Run, open to the public, with SQLite replicated
+to the bucket above (SCRUM-136). It is live at <https://wind-map-qhtz2eay6a-uw.a.run.app> with no
+password (SCRUM-514 removed the shared one).
 
 **Merging into `master` deploys it** (SCRUM-189, SCRUM-223), so only a release reaches production;
 a `develop` merge rebuilds the local container instead. `.github/workflows/deploy-cloud-run.yml` builds
@@ -249,7 +238,8 @@ tab by choosing its branch. Authentication is keyless: the workflow
 exchanges GitHub's OIDC token for short-lived credentials through the Workload Identity pool
 `github`, which only accepts repository `amesclar/wind-map`, so no service account key is stored in
 GitHub. The deploy identity `wind-map-deployer@wind-app-515017.iam.gserviceaccount.com` may push the
-image, deploy the service and act as the runner; it cannot read the password or write the bucket.
+image, deploy the service and act as the runner; it holds no secret access of its own and cannot
+write the bucket.
 
 The workflow applies these settings:
 
@@ -257,9 +247,9 @@ The workflow applies these settings:
 | :--- | :--- |
 | Image | `us-west1-docker.pkg.dev/wind-app-515017/wind-map/wind-map:VERSION-<sha>` |
 | Service account | `wind-map-runner@wind-app-515017.iam.gserviceaccount.com` |
-| Env and secret | `LITESTREAM_BUCKET=wind-map-litestream-wind-app-515017`, `JIRA_BASE_URL`, `JIRA_EMAIL`, `TRUSTED_PROXY_HOPS=1`; `APP_PASSWORD`, `CARTO_API_KEY`, `JIRA_API_TOKEN` and `GCP_MAP_KEY` from Secret Manager |
+| Env and secret | `LITESTREAM_BUCKET=wind-map-litestream-wind-app-515017`, `JIRA_BASE_URL`, `JIRA_EMAIL`, `TRUSTED_PROXY_HOPS=1`; `CARTO_API_KEY`, `JIRA_API_TOKEN` and `GCP_MAP_KEY` from Secret Manager |
 | Scaling | `--max-instances=1 --min-instances=0 --no-cpu-throttling` (one writer, CPU always allocated) |
-| Access | `--allow-unauthenticated`; the app's Basic Auth is the gate, not IAM |
+| Access | `--allow-unauthenticated`; the app is public and has no password (SCRUM-514) |
 
 **Manual deploy (emergency fallback).** If Actions is unavailable, build and deploy by hand; Cloud
 Build builds natively for amd64 and pushes both tags.
@@ -276,14 +266,13 @@ gcloud run deploy wind-map --project=wind-app-515017 --region=us-west1 \
   --memory=512Mi --max-instances=1 --min-instances=0 --no-cpu-throttling \
   --allow-unauthenticated \
   --set-env-vars=LITESTREAM_BUCKET=wind-map-litestream-wind-app-515017,JIRA_BASE_URL=https://nehes.atlassian.net,JIRA_EMAIL=you@example.com,TRUSTED_PROXY_HOPS=1 \
-  --set-secrets=APP_PASSWORD=APP_PASSWORD:latest,CARTO_API_KEY=CARTO_API_KEY:latest,JIRA_API_TOKEN=JIRA_API_TOKEN:latest
+  --set-secrets=CARTO_API_KEY=CARTO_API_KEY:latest,JIRA_API_TOKEN=JIRA_API_TOKEN:latest,GCP_MAP_KEY=GCP_MAP_KEY:latest
 ```
 
-Cloud Run must allow unauthenticated requests so the app can answer with its own Basic Auth
-challenge; IAM is not the gate. Without `APP_PASSWORD` the same command would publish an open site,
-so the secret is part of the deployment, not an option.
+Cloud Run must allow unauthenticated requests: the app serves the public with no password of its
+own (SCRUM-514), so IAM is not the gate either.
 
-**Share page (SCRUM-382).** `share/` holds the public page a texted or pasted link previews as, so the crawler gets a title, a description and a graphic instead of the app's 401. GitHub Pages publishes that directory and nothing else (`.github/workflows/pages.yml` copies it to `_site/share` and uploads `_site`, so the published path matches the page's own `og:url` and `og:image`); the app does not serve it, and `backend/tests/test_share_page.py` keeps `/share` at 401. The page is static HTML with no JavaScript.
+**Share page (SCRUM-382).** `share/` holds the public page a texted or pasted link previews as, so the crawler gets a title, a description and a graphic instead of a bare URL. GitHub Pages publishes that directory and nothing else (`.github/workflows/pages.yml` copies it to `_site/share` and uploads `_site`, so the published path matches the page's own `og:url` and `og:image`); the app does not serve it, and `backend/tests/test_share_page.py` keeps the build and the route table free of it. The page is static HTML with no JavaScript.
 
 - URL: <https://amesclar.github.io/wind-map/share/>, with `Pages` enabled for the repository and **GitHub Actions** as its source (Settings → Pages).
 - The app link lives in one place: the button's `href` in `share/index.html` (`https://wind-map.cloud.run/`); the test fails if a second copy appears.
@@ -298,10 +287,8 @@ and the entrypoint creates the schema when neither a local database nor a replic
 
 ```bash
 URL=$(gcloud run services describe wind-map --region=us-west1 --format='value(status.url)')
-curl -s -o /dev/null -w '%{http_code}\n' "$URL/api/health"   # 200, no credentials
-curl -s -o /dev/null -w '%{http_code}\n' "$URL/"             # 401
-curl -s -u "wind-map:$(gcloud secrets versions access latest --secret=APP_PASSWORD)" \
-  -o /dev/null -w '%{http_code}\n' "$URL/"                   # 200
+curl -s -o /dev/null -w '%{http_code}\n' "$URL/api/health"   # 200
+curl -s -o /dev/null -w '%{http_code}\n' "$URL/"             # 200, no credentials (SCRUM-514)
 ```
 
 To prove persistence, create a location and then replace the instance (a revision-level change such
@@ -318,8 +305,8 @@ gcloud run services update-traffic wind-map --region=us-west1 --to-latest   # ba
 ```
 
 **Runtime secrets (SCRUM-190).** The service reads three secrets, and the workflow injects all of
-them: `APP_PASSWORD` (Basic Auth), `CARTO_API_KEY` (map tiles) and `JIRA_API_TOKEN` (in-app
-feedback, together with the non-secret `JIRA_BASE_URL` and `JIRA_EMAIL`). They are listed in one
+them: `CARTO_API_KEY` (map tiles), `JIRA_API_TOKEN` (in-app feedback, together with the non-secret
+`JIRA_BASE_URL` and `JIRA_EMAIL`) and `GCP_MAP_KEY` (the Google Satellite base). They are listed in one
 place in the workflow because a deploy that names only some of them detaches the rest, which is
 exactly what used to drop the CARTO and Jira values on every merge.
 

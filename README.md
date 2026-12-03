@@ -48,7 +48,6 @@ wind-map/
 │   │   ├── config.py            # Settings and timeouts; re-exports the catalogue and the limits below
 │   │   ├── model_catalogue.py   # The selectable models, their horizons and publication clocks
 │   │   ├── limits.py            # Grid size, request chunking and the marine horizons
-│   │   ├── auth.py              # Optional Basic Auth and its failed-attempt cooldown
 │   │   ├── database.py          # All table definitions, versioned migrations (PRAGMA user_version) & seed
 │   │   ├── locations_repo.py    # Data access for saved locations
 │   │   ├── dependencies.py      # Shared query params (model validation, timezone)
@@ -164,7 +163,7 @@ upstream failure modes are in [docs/api.md](docs/api.md).
 
 - [docs/features.md](docs/features.md) — every feature: models, overlays, exports, quota handling
 - [docs/api.md](docs/api.md) — route parameters, `time` limits, rate limits, upstream failures
-- [docs/deployment.md](docs/deployment.md) — Docker, map keys, password protection, Litestream, Google Cloud Run, the Open-Meteo fallback
+- [docs/deployment.md](docs/deployment.md) — Docker, map keys, Litestream, Google Cloud Run, the Open-Meteo fallback
 - [docs/development.md](docs/development.md) — local setup, tests, the CI checks, versioning, AI coding rules
 - [docs/operations.md](docs/operations.md) — health checks, logs, monitoring and alerts for the deployed service
 - [docs/product-requirements.md](docs/product-requirements.md) — the requirements record, one section per capability

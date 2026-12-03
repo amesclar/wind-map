@@ -62,11 +62,6 @@ def parse_cors_origins(value: str | None) -> list[str]:
 # e.g. CORS_ORIGINS=http://localhost:5173
 CORS_ORIGINS = parse_cors_origins(os.getenv("CORS_ORIGINS"))
 
-# Access control (SCRUM-134): the public Cloud Run deployment is protected by one shared password.
-# Unset or empty disables authentication, which keeps local development, `docker run` and the
-# test suite open. The value comes from Secret Manager on Cloud Run, never from the image.
-APP_PASSWORD = os.getenv("APP_PASSWORD", "").strip()
-
 # SQLite replication (SCRUM-134, SCRUM-350): set on Cloud Run, unset locally. The readiness
 # endpoint reports whether the replica is configured for this instance.
 LITESTREAM_BUCKET = os.getenv("LITESTREAM_BUCKET", "").strip()
@@ -223,11 +218,6 @@ TRUSTED_PROXY_IPS = _ip_set("TRUSTED_PROXY_IPS")
 # Cloud Run's front-end ranges is not practical, and the container is only reachable through them.
 # Set 1 on Cloud Run. 0 ignores the header unless the peer is named in TRUSTED_PROXY_IPS.
 TRUSTED_PROXY_HOPS = _non_negative_int("TRUSTED_PROXY_HOPS", 0)
-
-# Basic Auth throttle (SCRUM-282): failures before the cooldown, and how long it lasts. Settings so a
-# demo room can widen them without a code change (SCRUM-298); the defaults protect as before.
-AUTH_FAILURE_LIMIT = _positive_int("AUTH_FAILURE_LIMIT", 5)
-AUTH_COOLDOWN_SECONDS = _positive_int("AUTH_COOLDOWN_SECONDS", 60)
 
 
 def feedback_enabled() -> bool:

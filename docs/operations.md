@@ -1,8 +1,8 @@
 # wind-map operations runbook (SCRUM-350)
 
-The public service is `wind-map` in `wind-app-515017` / `us-west1`, one instance behind the shared
-password. This runbook covers the three checks that make a failure visible instead of waiting for a
-user to report it.
+The public service is `wind-map` in `wind-app-515017` / `us-west1`, one instance open to the
+public (SCRUM-514 removed the shared password). This runbook covers the three checks that make a
+failure visible instead of waiting for a user to report it.
 
 `GET /api/health` is liveness only: it answers `{"status":"ok","version":"X.Y.Z-<hash>"}` without
 touching anything else, so a crashed process or a failed rollout is the only thing it catches.
@@ -17,7 +17,7 @@ dependency:
 | `litestream` | `configured` on Cloud Run, `disabled` locally | `LITESTREAM_BUCKET` is missing from the service, so saved locations and caches are not replicated. Informational, not a 503. |
 | `open_meteo_quota` | `ok`, or `unknown` before the first upstream call | `low` once today's charged calls reach the warning fraction of the free daily limit; the answer is `200` with `status: degraded`. |
 
-Both routes are reachable without the shared password, so a monitor needs no credentials.
+Both routes are public, so a monitor needs no credentials.
 
 ## Checks to configure (Cloud Monitoring)
 
@@ -71,11 +71,10 @@ on the service for the session and put them back afterwards:
 
 ```bash
 gcloud run services update wind-map --project=wind-app-515017 --region=us-west1 \
-  --update-env-vars=FEEDBACK_MAX_PER_HOUR=40,RATE_LIMIT_PER_MINUTE=600,RATE_LIMIT_BURST=200,AUTH_FAILURE_LIMIT=20
+  --update-env-vars=FEEDBACK_MAX_PER_HOUR=40,RATE_LIMIT_PER_MINUTE=600,RATE_LIMIT_BURST=200
 ```
 
 `TRUSTED_PROXY_HOPS=1` must stay set, or every request keys on the proxy address and the limits
 collapse into one global bucket again. A feedback 429 (`{"code": "feedback_rate_limited"}` with
-`Retry-After`) and a Basic Auth 429 are per address and clear on their own; the token bucket answers
-`rate_limited` with `Retry-After`, which the app shows as this app's own limit rather than
-Open-Meteo's.
+`Retry-After`) is per address and clears on its own; the token bucket answers `rate_limited` with
+`Retry-After`, which the app shows as this app's own limit rather than Open-Meteo's.
