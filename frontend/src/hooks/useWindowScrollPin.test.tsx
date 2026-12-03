@@ -66,6 +66,29 @@ describe('useWindowScrollPin (SCRUM-404, SCRUM-407)', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
+  it('clears a leftover pan once the dialog has closed, even while it is still reported (SCRUM-540)', () => {
+    // The Done path left the navbar above the page: after the close iPadOS still reported a pan of
+    // 168 px with no keyboard to explain it, the shell followed it, and the page carried on below
+    // the app. With the dialog closed there is no field left for iPadOS to keep in view.
+    vi.useFakeTimers();
+    const viewport = window.visualViewport as unknown as FakeViewport;
+    const settled = vi.fn();
+    const { rerender } = render(<Probe active onSettled={settled} />);
+    viewport.offsetTop = 168;
+    scrollY = 168;
+    window.dispatchEvent(new Event('scroll'));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    rerender(<Probe active={false} onSettled={settled} />);
+
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    scrollTo.mockReset();
+    window.dispatchEvent(new Event('scroll'));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    vi.advanceTimersByTime(400);
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
   it('puts a page that arrives scrolled back at the top', () => {
     scrollY = 321;
     render(<Probe active />);

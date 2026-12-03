@@ -12,11 +12,17 @@ export const SETTLE_MS = 1000;
  * offset, and the shell compensates for it, so resetting the scroll then fights the browser for as
  * long as the dialog is open — 257 scroll events in one SCRUM-406 session. With no pan left the
  * scroll is a leftover, and that is worth clearing.
+ *
+ * Once the dialog has closed, no field is left for iPadOS to keep in view, so an offset at that
+ * point is a leftover too, whatever it says (SCRUM-540). The Done path left 168 px of scroll
+ * behind with the keyboard gone, and because the offset was still positive the guard skipped it: the
+ * shell followed the pan, the navbar went above the page and the page carried on below the app.
  */
-function pinOnce(): void {
+function pinOnce(closed: boolean): void {
   const viewport = window.visualViewport;
-  if (viewport && viewport.offsetTop > 0) return;
-  if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+  const offset = viewport ? viewport.offsetTop : 0;
+  if (!closed && offset > 0) return;
+  if (window.scrollX !== 0 || window.scrollY !== 0 || offset > 0) window.scrollTo(0, 0);
 }
 
 /**
@@ -36,32 +42,33 @@ export function useWindowScrollPin(active: boolean, onSettled?: () => void, sett
 
   useEffect(() => {
     const viewport = window.visualViewport ?? null;
-    // The keyboard closing arrives as a visual viewport resize with the pan gone, which is the
-    // moment a leftover scroll can finally be cleared.
-    const follow = () => {
-      pinOnce();
-      viewport?.addEventListener('resize', pinOnce);
-      viewport?.addEventListener('scroll', pinOnce);
-      window.addEventListener('scroll', pinOnce, { passive: true });
-    };
-    const stop = () => {
-      viewport?.removeEventListener('resize', pinOnce);
-      viewport?.removeEventListener('scroll', pinOnce);
-      window.removeEventListener('scroll', pinOnce);
+    // The listeners the pin runs: while the dialog is open the keyboard's pan is left alone,
+    // afterwards a leftover one is cleared too.
+    const follow = (pin: () => void) => {
+      pin();
+      viewport?.addEventListener('resize', pin);
+      viewport?.addEventListener('scroll', pin);
+      window.addEventListener('scroll', pin, { passive: true });
+      return () => {
+        viewport?.removeEventListener('resize', pin);
+        viewport?.removeEventListener('scroll', pin);
+        window.removeEventListener('scroll', pin);
+      };
     };
 
     if (active) {
       wasActive.current = true;
-      follow();
-      return stop;
+      return follow(() => pinOnce(false));
     }
     if (!wasActive.current) return;
     wasActive.current = false;
-    follow();
+    // The keyboard closing arrives as a visual viewport resize, which is the moment a leftover
+    // scroll from the close can finally be cleared.
+    const stop = follow(() => pinOnce(true));
     const until = Date.now() + settleMs;
     let timer: number | undefined;
     const tick = () => {
-      pinOnce();
+      pinOnce(true);
       if (Date.now() < until) {
         timer = window.setTimeout(tick, 100);
         return;

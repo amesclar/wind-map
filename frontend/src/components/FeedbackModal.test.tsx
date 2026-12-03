@@ -273,6 +273,19 @@ describe('FeedbackModal (SCRUM-179)', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('closes from a tap on the backdrop, and never from inside the panel (SCRUM-540)', () => {
+    // The backdrop had no handler at all, so tapping outside the panel left the dialog open and the
+    // keyboard up (the SCRUM-540 test: "tapping outside feedback modal has no effect").
+    const { onClose } = renderModal();
+    const dialog = screen.getByTestId('feedback-modal');
+
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog.parentElement as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('restores focus to the trigger when it closes', () => {
     const trigger = document.createElement('button');
     document.body.appendChild(trigger);

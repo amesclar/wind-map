@@ -37,8 +37,15 @@ export function useVisualViewport(): void {
       // 741 with scroll 321 (1062 - 741) and offsetTop 321, SCRUM-406 had 1002 and 61 (1062 - 1002)
       // and offsetTop 60.5. Fixed content is displaced by that amount, so it must be compensated —
       // subtracting it as SCRUM-404 did left the navbar exactly that far above the visible window.
+      // A window taller than the page is no window at all (SCRUM-540): Chrome on the iPad
+      // reported 983 px on an 834 px screen, with `100dvh` at 702, and the shell sized from it
+      // ran 281 px past the page — the forecast bar sat below it and the page continued past the
+      // shell, so the top bar looked gone. The page's own box is the largest window it can
+      // honour; a keyboard that leaves less still publishes less, unchanged.
+      const page = document.documentElement.clientHeight || window.innerHeight;
+      const height = page > 0 ? Math.min(viewport.height, page) : viewport.height;
       root.style.setProperty('--vv-top', `${Math.max(0, viewport.offsetTop)}px`);
-      root.style.setProperty('--vv-height', `${viewport.height}px`);
+      root.style.setProperty('--vv-height', `${height}px`);
     };
     // `resize` changes the visible height (keyboard, browser bars); `scroll` moves the window.
     const onResize = () => {

@@ -63,6 +63,8 @@ describe('useVisualViewport (SCRUM-393)', () => {
     // scrollY here, published 0, and left the navbar 61 px above the visible window.
     const viewport = new FakeVisualViewport();
     install(viewport);
+    // The page iPadOS shrank the layout viewport out of: 1062 px, of which the keyboard left 741.
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(1062);
     render(<Probe />);
     vi.spyOn(window, 'scrollY', 'get').mockReturnValue(61);
 
@@ -78,6 +80,25 @@ describe('useVisualViewport (SCRUM-393)', () => {
     viewport.dispatchEvent(new Event('resize'));
     expect(rootStyle().getPropertyValue('--vv-top')).toBe('0px');
     expect(rootStyle().getPropertyValue('--vv-height')).toBe('1062px');
+  });
+
+  it('never publishes a window taller than the page it sits on (SCRUM-540)', () => {
+    // Chrome on the iPad reported visualViewport.height 983 on an 834 px screen, with 100dvh at
+    // 702: the shell, sized from it, ran 281 px past the page, so the forecast bar sat below the
+    // page and the page carried on past the shell. The page's own box is the most it can honour.
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(702);
+    install(new FakeVisualViewport());
+    render(<Probe />);
+    const viewport = window.visualViewport as unknown as FakeVisualViewport;
+
+    viewport.height = 983;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(rootStyle().getPropertyValue('--vv-height')).toBe('702px');
+
+    // The keyboard leaves less than the page: that window is the visible one, and it follows it.
+    viewport.height = 203;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(rootStyle().getPropertyValue('--vv-height')).toBe('203px');
   });
 
   it('falls back to the layout viewport when the reported window starts above it (SCRUM-396)', () => {
