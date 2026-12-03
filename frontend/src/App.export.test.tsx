@@ -140,7 +140,7 @@ describe('App export wiring (SCRUM-116)', () => {
     );
 
     fireEvent.click(screen.getByTitle('Export map image'));
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     await waitFor(() => expect(vi.mocked(saveMapImage)).toHaveBeenCalledTimes(1));
     const [element, content, options] = vi.mocked(saveMapImage).mock.calls[0];
@@ -163,7 +163,7 @@ describe('App export wiring (SCRUM-116)', () => {
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
 
     fireEvent.click(screen.getByTitle('Export map image'));
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     await waitFor(() => expect(vi.mocked(saveMapImage)).toHaveBeenCalledTimes(1));
     const [, content] = vi.mocked(saveMapImage).mock.calls[0];
@@ -175,8 +175,8 @@ describe('App export wiring (SCRUM-116)', () => {
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
 
     fireEvent.click(screen.getByTitle('Export map image'));
-    fireEvent.change(screen.getByLabelText('File name'), { target: { value: 'my/map: 2026.png' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.change(await screen.findByLabelText('File name'), { target: { value: 'my/map: 2026.png' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     await waitFor(() => expect(vi.mocked(saveMapImage)).toHaveBeenCalledTimes(1));
     const [, content] = vi.mocked(saveMapImage).mock.calls[0];
@@ -189,7 +189,7 @@ describe('App export wiring (SCRUM-116)', () => {
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
 
     fireEvent.click(screen.getByTitle('Export map image'));
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     await waitFor(() => expect(vi.mocked(saveMapImage)).toHaveBeenCalledTimes(1));
     const [, content] = vi.mocked(saveMapImage).mock.calls[0];
@@ -202,12 +202,12 @@ describe('App export wiring (SCRUM-116)', () => {
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
 
     fireEvent.click(screen.getByTitle('Export map image'));
-    fireEvent.click(screen.getByRole('radio', { name: /PDF/ }));
-    expect((screen.getByTestId('export-file-name') as HTMLInputElement).value).toMatch(/\.pdf$/);
+    fireEvent.click(await screen.findByRole('radio', { name: /PDF/ }));
+    expect(((await screen.findByTestId('export-file-name')) as HTMLInputElement).value).toMatch(/\.pdf$/);
 
     fireEvent.click(screen.getByRole('radio', { name: /A4/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'Landscape' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     await waitFor(() => expect(vi.mocked(saveMapPdf)).toHaveBeenCalledTimes(1));
     const [element, content, options] = vi.mocked(saveMapPdf).mock.calls[0];
@@ -225,17 +225,17 @@ describe('App export wiring (SCRUM-116)', () => {
     await waitFor(() => expect(markerAt(oak.latitude, oak.longitude)).toBeDefined());
 
     fireEvent.click(screen.getByTitle('Export map image'));
-    fireEvent.click(screen.getByRole('radio', { name: /PDF/ }));
-    const name = (screen.getByTestId('export-file-name') as HTMLInputElement).value;
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /PDF/ }));
+    const name = ((await screen.findByTestId('export-file-name')) as HTMLInputElement).value;
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Reload the page and try again');
     // The dialog stays open with the chosen options, and Export is usable again without a retry.
     expect(screen.getByRole('dialog')).toBeTruthy();
-    expect((screen.getByTestId('export-file-name') as HTMLInputElement).value).toBe(name);
-    expect(screen.getByRole('radio', { name: /PDF/ }).getAttribute('aria-checked')).toBe('true');
-    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(((await screen.findByTestId('export-file-name')) as HTMLInputElement).value).toBe(name);
+    expect((await screen.findByRole('radio', { name: /PDF/ })).getAttribute('aria-checked')).toBe('true');
+    expect(((await screen.findByRole('button', { name: 'Export' })) as HTMLButtonElement).disabled).toBe(false);
     expect(vi.mocked(saveMapPdf)).toHaveBeenCalledTimes(1);
   });
 
@@ -247,7 +247,7 @@ describe('App export wiring (SCRUM-116)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Range/ }));
     // The dialog opens on the forecast window's first three times (SCRUM-332).
     expect(screen.getByTestId('range-summary').textContent).toMatch(/^3 captures: /);
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     // Two 750 ms pace gaps sit between the three frames (SCRUM-332).
     await waitFor(() => expect(vi.mocked(saveRangeImages)).toHaveBeenCalledTimes(1), {
@@ -283,10 +283,10 @@ describe('App export wiring (SCRUM-116)', () => {
 
     fireEvent.click(screen.getByTitle('Export map image'));
     fireEvent.click(screen.getByRole('radio', { name: /^Range/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /PDF/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /PDF/ }));
     fireEvent.click(screen.getByRole('radio', { name: /A4/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'Landscape' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     await waitFor(() => expect(vi.mocked(saveRangePdf)).toHaveBeenCalledTimes(1), {
       timeout: RANGE_EXPORT_WAIT_MS,
@@ -312,7 +312,7 @@ describe('App export wiring (SCRUM-116)', () => {
 
     fireEvent.click(screen.getByTitle('Export map image'));
     fireEvent.click(screen.getByRole('radio', { name: /^Range/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Stop capturing' }));
 
@@ -336,7 +336,7 @@ describe('App export wiring (SCRUM-116)', () => {
 
     fireEvent.click(screen.getByTitle('Export map image'));
     fireEvent.click(screen.getByRole('radio', { name: /^Range/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     await waitFor(() => expect(screen.getByTestId('range-error')).toBeTruthy(), {
       timeout: RANGE_EXPORT_WAIT_MS,
