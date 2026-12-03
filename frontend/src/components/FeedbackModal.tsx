@@ -26,12 +26,17 @@ const EMAIL_PATTERN = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
  * the top; the repeat after the animation covers the offset iOS restores by itself as the keyboard
  * closes.
  */
-function resetWindowScroll(): void {
+export function resetWindowScroll(): void {
   if (typeof window === 'undefined') return;
   const active = document.activeElement;
   if (active instanceof HTMLElement) active.blur();
   window.scrollTo(0, 0);
-  window.setTimeout(() => window.scrollTo(0, 0), 300);
+  // The repeat lands 300 ms later, after the dialog is gone and - in a test environment torn down
+  // with the page, or a closed tab - after the window itself, where reading it threw and failed the
+  // run (SCRUM-511).
+  window.setTimeout(() => {
+    if (typeof window !== 'undefined') window.scrollTo(0, 0);
+  }, 300);
 }
 
 interface FeedbackModalProps {

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FeedbackModal } from './FeedbackModal';
+import { FeedbackModal, resetWindowScroll } from './FeedbackModal';
 import { ApiError, submitFeedback } from '../api/client';
 import { SHRINK_FAILED_MESSAGE, shrinkScreenshot } from '../utils/screenshotPaste';
 
@@ -87,6 +87,21 @@ describe('FeedbackModal (SCRUM-179)', () => {
 
       expect(scrollTo).toHaveBeenCalledWith(0, 0);
       expect(onClose).toHaveBeenCalled();
+    });
+
+    it('does not touch a window that is gone when the repeat lands (SCRUM-511)', () => {
+      // jsdom is torn down with the test file while the 300 ms repeat is still pending; reading
+      // `window` in it threw an unhandled ReferenceError and failed the whole frontend job.
+      vi.useFakeTimers();
+      try {
+        resetWindowScroll();
+        vi.stubGlobal('window', undefined);
+
+        expect(() => vi.advanceTimersByTime(400)).not.toThrow();
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      }
     });
 
     it('fits the panel to the visible window and keeps Done reachable (SCRUM-404, SCRUM-407)', () => {
