@@ -305,3 +305,98 @@ def test_text_file_that_cannot_be_read_is_reported(tmp_path):
 
     with pytest.raises(jira_agent.AgentError, match="--body"):
         jira_agent._read_text(None, str(missing), "--body")
+
+
+def test_attach_posts_the_file_as_multipart_to_the_gateway(tmp_path):
+    shot = tmp_path / "shot.png"
+    shot.write_bytes(b"\x89PNG\r\n\x1a\n")
+    agent, calls = _agent(_json(200, [{"id": "10089", "filename": "shot.png"}]))
+
+    result = agent.attach("SCRUM-532", str(shot))
+
+    assert result == {
+        "key": "SCRUM-532",
+        "attachments": [{"id": "10089", "filename": "shot.png"}],
+        "url": f"{BASE}/browse/SCRUM-532",
+    }
+    request = calls[0]
+    assert request.method == "POST"
+    assert str(request.url) == f"{GATEWAY}/rest/api/2/issue/SCRUM-532/attachments"
+    assert request.headers["Authorization"] == f"Bearer {TOKEN}"
+    assert request.headers["X-Atlassian-Token"] == "no-check"
+    assert request.headers["Content-Type"].startswith("multipart/form-data; boundary=")
+    assert b'name="file"; filename="shot.png"' in request.content
+    assert b"\x89PNG\r\n\x1a\n" in request.content
+
+
+def test_attach_records_the_name_it_is_given(tmp_path):
+    shot = tmp_path / "a.webp"
+    shot.write_bytes(b"RIFF")
+    agent, calls = _agent(_json(200, [{"id": "1", "filename": "ipad.png"}]))
+
+    agent.attach("SCRUM-532", str(shot), name="ipad.png")
+
+    assert b'filename="ipad.png"' in calls[0].content
+    assert b'filename="a.webp"' not in calls[0].content
+
+
+def test_attach_reports_a_rejection_without_the_body(tmp_path):
+    shot = tmp_path / "shot.png"
+    shot.write_bytes(b"png")
+    agent, _ = _agent(_json(413, {"errorMessages": ["secret detail"]}))
+
+    with pytest.raises(jira_agent.AgentError) as caught:
+        agent.attach("SCRUM-532", str(shot))
+
+    assert "413" in str(caught.value)
+    assert "secret detail" not in str(caught.value)
+
+
+def test_attach_names_a_file_it_cannot_read(tmp_path):
+    agent, _ = _agent(_json(200, []))
+
+    with pytest.raises(jira_agent.AgentError, match="--file"):
+        agent.attach("SCRUM-532", str(tmp_path / "missing.png"))
+
+
+def test_attach_reports_an_empty_response(tmp_path):
+    shot = tmp_path / "shot.png"
+    shot.write_bytes(b"png")
+    agent, _ = _agent(_json(200, []))
+
+    with pytest.raises(jira_agent.AgentError, match="no attachment"):
+        agent.attach("SCRUM-532", str(shot))
+
+
+def test_attach_reports_a_network_failure_without_the_token(tmp_path):
+    shot = tmp_path / "shot.png"
+    shot.write_bytes(b"png")
+
+    def responder(request):
+        raise httpx.ConnectError("boom")
+
+    agent, _ = _agent(responder)
+
+    with pytest.raises(jira_agent.AgentError, match="ConnectError") as caught:
+        agent.attach("SCRUM-532", str(shot))
+
+    assert TOKEN not in str(caught.value)
+
+
+def test_main_prints_the_attachment_ids(monkeypatch, capsys):
+    class Stub:
+        def attach(self, key, path, name=None):
+            self.args = (key, path, name)
+            return {
+                "key": key,
+                "attachments": [{"id": "10089", "filename": "ipad.png"}],
+                "url": f"{BASE}/browse/{key}",
+            }
+
+    stub = Stub()
+    monkeypatch.setattr(jira_agent, "_agent_from_env", lambda key_variable: stub)
+
+    assert jira_agent.main(["attach", "SCRUM-532", "--file", "shot.png", "--name", "ipad.png"]) == 0
+
+    assert stub.args == ("SCRUM-532", "shot.png", "ipad.png")
+    assert capsys.readouterr().out.strip() == "SCRUM-532: 1 file(s) attached: 10089"

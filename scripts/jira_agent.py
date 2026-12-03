@@ -5,6 +5,7 @@ accepted by the platform gateway (`https://api.atlassian.com/ex/jira/<cloudId>`)
 the one write path for the agent. Reads may still use the connected integration.
 
     zsh -ic 'python scripts/jira_agent.py create --summary "..." --description-file - --points 1'
+    zsh -ic 'python scripts/jira_agent.py attach SCRUM-123 --file shot.png'
 
 The token comes from the environment and never from the repository: `FREEBUFF_JIRA_KEY` by default, or
 the variable named with `--key-variable` (SCRUM-313, for example `KIRO_JIRA_KEY`), so two bots write as
@@ -25,6 +26,8 @@ import httpx
 DEFAULT_BASE_URL = "https://nehes.atlassian.net"
 GATEWAY = "https://api.atlassian.com/ex/jira"
 TIMEOUT_SECONDS = 10.0
+# The app gives its own feedback upload a minute (SCRUM-219); a screenshot needs the same room.
+ATTACH_TIMEOUT_SECONDS = 60.0
 DEFAULT_KEY_VARIABLE = "FREEBUFF_JIRA_KEY"
 ESTIMATE_FIELD = "customfield_10016"
 ISSUE_KEY = re.compile(r"[A-Z][A-Z0-9_]*-\d+")
@@ -165,6 +168,52 @@ class JiraAgent:
         self._send("PUT", f"/rest/api/2/issue/{key}", {"fields": fields}, ok=(200, 204))
         return _issue({"key": key}, self.base_url)
 
+    def attach(self, key: str, path: str, name: str | None = None) -> dict:
+        """Upload `path` to `key` as the agent account and return the attachment ids.
+
+        Multipart is the only shape Jira accepts here, which `_send` cannot build. The file is read
+        once, and one that is missing or unreadable is reported against `--file` rather than as a
+        Jira error. The upload gets its own longer timeout, because a screenshot is larger than a
+        JSON body, and it never prints the token or Jira's response body (SCRUM-535).
+        """
+        file = Path(path)
+        try:
+            content = file.read_bytes()
+        except OSError as exc:
+            raise AgentError(f"--file: {exc.strerror or 'cannot read the file'}") from exc
+        headers = {
+            "Authorization": f"Bearer {self._token}",
+            "Accept": "application/json",
+            "X-Atlassian-Token": "no-check",
+        }
+        try:
+            with httpx.Client(
+                base_url=self._gateway(),
+                timeout=ATTACH_TIMEOUT_SECONDS,
+                transport=self._transport,
+                headers=headers,
+            ) as client:
+                response = client.post(
+                    f"/rest/api/2/issue/{key}/attachments",
+                    files={"file": (name or file.name, content)},
+                )
+        except httpx.HTTPError as exc:
+            raise AgentError(f"Jira request failed: {type(exc).__name__}") from exc
+        if response.status_code not in (200, 201):
+            raise AgentError(_rejection(response))
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise AgentError("Jira returned a body that is not JSON") from exc
+        attachments = [
+            {"id": str(item.get("id", "")), "filename": str(item.get("filename", ""))}
+            for item in body
+            if isinstance(item, dict)
+        ]
+        if not attachments:
+            raise AgentError("Jira returned no attachment")
+        return {"key": key, "attachments": attachments, "url": f"{self.base_url}/browse/{key}"}
+
     def link(self, inward: str, outward: str, link_type: str = "Blocks") -> dict[str, str]:
         """Link two issues; for `Blocks` the inward issue is the blocker."""
         payload = {
@@ -262,6 +311,11 @@ def build_parser() -> argparse.ArgumentParser:
     field.add_argument("key")
     field.add_argument("--fields", required=True, help="JSON object, e.g. '{\"customfield_10016\": 1}'.")
 
+    attach = commands.add_parser("attach", parents=[common], help="Attach one file to an issue.")
+    attach.add_argument("key")
+    attach.add_argument("--file", required=True, help="File to upload.")
+    attach.add_argument("--name", help="Filename Jira records; defaults to the file's own name.")
+
     link = commands.add_parser("link", parents=[common], help="Link two issues.")
     link.add_argument("--inward", required=True, help="For Blocks, the blocker.")
     link.add_argument("--outward", required=True, help="For Blocks, the issue that is blocked.")
@@ -298,6 +352,10 @@ def main(argv: list[str]) -> int:
         elif args.command == "set":
             result = agent.set_fields(args.key, _json_object(args.fields))
             print(f"{result['key']} {result['url']}")
+        elif args.command == "attach":
+            result = agent.attach(args.key, args.file, args.name)
+            ids = ", ".join(item["id"] for item in result["attachments"])
+            print(f"{result['key']}: {len(result['attachments'])} file(s) attached: {ids}")
         else:
             result = agent.link(args.inward, args.outward, args.link_type)
             print(f"{result['type']}: {result['inward']} -> {result['outward']}")

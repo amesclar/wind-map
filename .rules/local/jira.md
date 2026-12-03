@@ -3,10 +3,13 @@
 The tracker is Jira, project `SCRUM`. The core rules say when a ticket and a link are required; this file
 holds this repository's mechanics.
 
-- **Every write goes through the agent's own account:** issue, comment, transition, link, estimate and
-  resolution all use `python scripts/jira_agent.py` (`create`, `comment`, `transition`, `set`, `link`,
-  `myself`), so the history shows what the agent did. Do not write through the Jira integration, which
-  acts as the human account.
+- **Every write goes through the agent's own account:** issue, comment, transition, link, attachment,
+  estimate and resolution all use `python scripts/jira_agent.py` (`create`, `comment`, `transition`,
+  `set`, `link`, `attach`, `myself`), so the history shows what the agent did. Do not write through
+  the Jira integration, which acts as the human account.
+- **Screenshots and logs (SCRUM-535):** attach them with
+  `attach <KEY> --file <path> [--name <name>]`. It uploads one file to the issue as the agent
+  account and prints the attachment ids, so evidence goes through the same path as the report.
 - **Reads** (search, get issue, permissions) may use the integration tools.
 - **Credentials (SCRUM-313):** the token is read from `FREEBUFF_JIRA_KEY`, or from the variable named with
   `--key-variable` — use `KIRO_JIRA_KEY` when Kiro is the tool writing, so each bot authors its own
