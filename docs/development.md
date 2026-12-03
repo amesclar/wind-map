@@ -175,7 +175,9 @@ cd frontend && npm run e2e:ui     # interactive runner while writing a spec
   network.
 - Specs live beside it: `map.spec.ts` (barbs, colour legend, forecast-hour redraw), `export.spec.ts`
   (PNG download and name, OpenStreetMap range restriction, Google Satellite disabled, both modes on
-  Esri Satellite),
+  Esri Satellite), `clouds.spec.ts` (the satellite clouds in the exported image, with nowCOAST and the
+  base tiles stubbed to known flat colours so a solid grey sheet or an invisible fade fails on the
+  decoded pixels, SCRUM-510),
   `quota.spec.ts` (the 503 warning and its dismissal).
 - On failure Playwright keeps a trace and a screenshot under `frontend/test-results/`; the CI job
   `E2E (Playwright, chromium)` uploads them as `playwright-artifacts`. The job is non-blocking until
