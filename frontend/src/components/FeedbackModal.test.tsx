@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FeedbackModal, resetWindowScroll } from './FeedbackModal';
@@ -44,6 +44,28 @@ const attach = (...files: File[]) =>
   fireEvent.change(screen.getByTestId('feedback-file-input'), { target: { files } });
 
 const scrollTo = vi.fn();
+
+/** jsdom has no visual viewport: this one carries the height the keyboard leaves (SCRUM-533). */
+class FakeVisualViewport extends EventTarget {
+  offsetTop = 0;
+
+  constructor(public height: number) {
+    super();
+  }
+}
+
+const savedViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+
+function installViewport(height: number): FakeVisualViewport {
+  const viewport = new FakeVisualViewport(height);
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  return viewport;
+}
+
+function restoreViewport(): void {
+  if (savedViewport) Object.defineProperty(window, 'visualViewport', savedViewport);
+  else delete (window as unknown as { visualViewport?: unknown }).visualViewport;
+}
 
 describe('FeedbackModal (SCRUM-179)', () => {
   beforeEach(() => {
@@ -157,6 +179,41 @@ describe('FeedbackModal (SCRUM-179)', () => {
 
       expect(document.body.style.position).toBe('');
       expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    });
+  });
+
+  describe('a short visible window (SCRUM-533)', () => {
+    afterEach(restoreViewport);
+
+    it('anchors the panel at the top and tightens its chrome when the keyboard leaves little room', () => {
+      // A landscape iPad keyboard left about 360 px: centred and padded as before, the panel showed
+      // the type field and the footer and the title was clipped under Safari's bar.
+      installViewport(360);
+      renderModal();
+
+      const dialog = screen.getByTestId('feedback-modal');
+      expect(dialog.getAttribute('data-compact')).toBe('true');
+      const overlay = dialog.parentElement as HTMLElement;
+      expect(overlay.className).toContain('items-start');
+      expect(overlay.className).not.toContain('items-center');
+      expect(dialog.style.maxHeight).toBe('calc(var(--vv-height, 100dvh) - 1rem)');
+      expect((screen.getByLabelText('Comments') as HTMLTextAreaElement).rows).toBe(3);
+      const footer = screen.getByRole('button', { name: 'Send' }).closest('div') as HTMLElement;
+      expect(footer.className).toContain('py-2');
+      expect(footer.className).not.toContain('py-4');
+    });
+
+    it('keeps the centred layout on a tall window and follows the keyboard as it opens', () => {
+      const viewport = installViewport(900);
+      renderModal();
+      const dialog = screen.getByTestId('feedback-modal');
+      expect(dialog.getAttribute('data-compact')).toBeNull();
+      expect((screen.getByLabelText('Comments') as HTMLTextAreaElement).rows).toBe(5);
+
+      viewport.height = 360;
+      act(() => viewport.dispatchEvent(new Event('resize')));
+
+      expect(dialog.getAttribute('data-compact')).toBe('true');
     });
   });
 

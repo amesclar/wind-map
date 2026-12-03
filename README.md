@@ -99,6 +99,7 @@ wind-map/
     │   │                        # useFeedbackAttachments.ts (the feedback drop zone),
     │   │                        # useBodyScrollLock.ts (pins the page while a dialog is open),
     │   │                        # useVisualViewport.ts (the shell fills the visible window, SCRUM-393),
+    │   │                        # useVisibleHeight.ts (the feedback panel reads the keyboard's height, SCRUM-533),
     │   │                        # useWindowScrollPin.ts (holds the page at the top around the dialog, SCRUM-404),
     │   │                        # useLocalStorageState.ts, useLatest.ts, useOnline.ts (the browser's
     │   │                        # online state, SCRUM-522)
