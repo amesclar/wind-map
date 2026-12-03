@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type L from 'leaflet';
-import { gridDimensions, MAX_GRID_DIM, useWindGrid } from './useWindGrid';
+import { gridDimensions, MAX_GRID_DIM, SLOW_BARB_SPACING_PX, useWindGrid } from './useWindGrid';
 import * as api from '../api/client';
 import type { GridWindPoint } from '../types';
 
@@ -72,6 +72,13 @@ describe('gridDimensions (SCRUM-92)', () => {
     expect(gridDimensions({ x: 800, y: 600 })).toEqual({ cols: 10, rows: 8 });
     expect(gridDimensions({ x: 10, y: 10 })).toEqual({ cols: 2, rows: 2 });
     expect(gridDimensions({ x: 5000, y: 5000 })).toEqual({ cols: MAX_GRID_DIM, rows: MAX_GRID_DIM });
+  });
+
+  it('asks for fewer points on a metered or slow link (SCRUM-520)', () => {
+    const phone = { x: 390, y: 844 };
+
+    expect(gridDimensions(phone)).toEqual({ cols: 5, rows: 11 }); // 55 points at 80 px
+    expect(gridDimensions(phone, SLOW_BARB_SPACING_PX)).toEqual({ cols: 3, rows: 7 }); // 21 points
   });
 
   it('takes a coarser spacing for the mid-gesture preview (SCRUM-196)', () => {
