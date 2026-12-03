@@ -210,6 +210,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
         compact ? 'items-start p-2' : 'items-center p-4'
       }`}
       style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-height, 100dvh)' }}
+      onClick={(event) => {
+        // A tap on the backdrop closes as Cancel does (SCRUM-540): it had no handler at all, so
+        // tapping outside the panel left the dialog open and the keyboard up.
+        if (event.target === event.currentTarget) close();
+      }}
     >
       <div
         role="dialog"
