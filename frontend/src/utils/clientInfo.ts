@@ -71,12 +71,16 @@ export function notePageRestore(persisted: boolean): void {
   pageRestored = persisted;
 }
 
-/** A box's top and height in layout pixels, as `top,height`, or `-` when it is not on screen. */
+/**
+ * A box's top, height and bottom edge in layout pixels, as `top,height,bottom`, or `-` when it is
+ * not on screen (SCRUM-540): the bottom is what says whether the box runs past the window, which a
+ * top and a height alone leave the reader to work out.
+ */
 function box(selector: string): string {
   const element = document.querySelector(selector);
   if (!element) return '-';
   const rect = element.getBoundingClientRect();
-  return `${round(rect.top)},${round(rect.height)}`;
+  return `${round(rect.top)},${round(rect.height)},${round(rect.top + rect.height)}`;
 }
 
 /** What the browser makes of `100dvh` right now, measured rather than assumed. */
@@ -113,10 +117,14 @@ function snapshot(): string[] {
       ? `visual=${round(viewport.offsetTop)},${round(viewport.height)},${round(viewport.scale)},${round(viewport.pageTop)}`
       : 'visual=none',
     `win=${window.innerWidth}x${window.innerHeight}/${round(window.outerHeight)}`,
+    // Spelled out next to the shell rather than left inside `win=` (SCRUM-540): a shell taller than
+    // the window is the question, and the scale says whether the page is still zoomed — SCRUM-532's
+    // 110 per cent outlived the dialog and no number in the line named it directly.
+    `inner=${round(window.innerHeight)} scale=${viewport ? round(viewport.scale) : '-'}`,
     `scroll=${round(window.scrollY)},${round(window.scrollX)}`,
     `doc=${doc.clientWidth}x${doc.clientHeight},${round(doc.scrollTop)},${round(document.body.scrollTop)}`,
     `vars=${custom('--vv-top')},${custom('--vv-height')}`,
-    `shell=${rect ? `${round(rect.top)},${round(rect.height)}` : 'none'},${shellStyle?.position ?? '-'}/${shellStyle?.top ?? '-'}`,
+    `shell=${rect ? `${round(rect.top)},${round(rect.height)},${round(rect.top + rect.height)}` : 'none'},${shellStyle?.position ?? '-'}/${shellStyle?.top ?? '-'}`,
     `body=${document.body.style.position || 'auto'}/${document.body.style.top || '-'}`,
     `boxes=h:${box('header')} m:${box('main')} s:${box('[data-testid="forecast-time-selector"]')}`,
     `events=${viewportEvents.resize},${viewportEvents.scroll},${viewportEvents.windowResize},${viewportEvents.pageshow}`,
@@ -160,9 +168,11 @@ export function viewportReport(): string {
  * Record the layout as the feedback dialog closes (SCRUM-404).
  *
  * The line above is written while the form is still open, so it describes the keyboard-up state;
- * the screenshot on the ticket shows the state after Done, which no number described. Five values
- * say whether the close path put the window back: the visible box, the scroll, the published
- * variables, the shell and the navbar/main boxes. The pin records this once the layout stops
+ * the screenshot on the ticket shows the state after Done, which no number described. Six values
+ * say whether the close path put the window back: the visible box, the window's inner height, the
+ * scroll, the published variables, the shell and the navbar/main/selector boxes — each box with its
+ * bottom edge since SCRUM-540, so a shell taller than the window shows in the line itself. The pin
+ * records this once the layout stops
  * moving, and again as the dialog closes, so a report filed straight afterwards still carries it.
  * It is kept in sessionStorage as well (SCRUM-407): when the navbar goes missing the feedback
  * button goes with it, so the only way to report that state is after the page is reloaded.
@@ -170,7 +180,7 @@ export function viewportReport(): string {
 export function noteDialogClosed(): void {
   const parts = snapshot();
   const pick = (name: string) => parts.find((part) => part.startsWith(`${name}=`)) ?? `${name}=-`;
-  closedLayout = ['visual', 'scroll', 'vars', 'shell', 'boxes'].map(pick).join(' ');
+  closedLayout = ['visual', 'inner', 'scroll', 'vars', 'shell', 'boxes'].map(pick).join(' ');
   try {
     window.sessionStorage.setItem(CLOSED_KEY, closedLayout);
   } catch {

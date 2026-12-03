@@ -85,8 +85,13 @@ describe('viewport report (SCRUM-399)', () => {
     expect(report).toContain('vars=-56px,941px');
     expect(report).toMatch(/shell=-?\d/);
     expect(report).toContain('dpr=');
+    // The four numbers SCRUM-540 needed and the line did not name: the window's inner height, the
+    // page zoom, and the shell's and the selector's boxes with their bottom edges.
+    expect(report).toContain(`inner=${window.innerHeight}`);
+    expect(report).toMatch(/scale=\d/);
+    expect(report).toMatch(/shell=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?,/);
     // The chrome's own boxes, so a displaced navbar is not confused with a displaced shell.
-    expect(report).toMatch(/boxes=h:-?\d+,-?\d+ m:-?\d+,-?\d+ s:-?\d+,-?\d+/);
+    expect(report).toMatch(/boxes=h:[^ ]+ m:[^ ]+ s:-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/);
     // What the browser makes of 100dvh, measured rather than assumed.
     expect(report).toMatch(/dvh=\d/);
     expect(report).toMatch(/screen=\d+x\d+\/\d+,/);
@@ -130,6 +135,9 @@ describe('viewport report (SCRUM-399)', () => {
       expect(closed).toContain('vars=');
       expect(closed).toContain('shell=');
       expect(closed).toContain('boxes=h:');
+      // The inner height travels with the close (SCRUM-540), so a shell taller than the window reads
+      // as one comparison instead of two numbers a reader has to decode.
+      expect(closed).toContain('inner=');
       // It reads as one line: the five keys, in the order the ticket reader expects them.
       expect(closed.indexOf('visual=')).toBeLessThan(closed.indexOf('shell='));
       expect(closed.indexOf('shell=')).toBeLessThan(closed.indexOf('boxes='));
@@ -145,6 +153,11 @@ describe('viewport report (SCRUM-399)', () => {
       resetDialogClosed();
       window.sessionStorage.setItem('windmap:closed-layout', 'visual=60.5,651,1,60.5 scroll=61');
       expect(viewportReport()).toContain('closed=visual=60.5,651,1,60.5 scroll=61');
+    });
+
+    it('stays inside the 900 characters the backend keeps, closed record included (SCRUM-540)', () => {
+      noteDialogClosed();
+      expect(viewportReport().length).toBeLessThanOrEqual(900);
     });
 
     it('keeps the last close until another one replaces it', () => {
