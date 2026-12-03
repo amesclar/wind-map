@@ -5,6 +5,7 @@ import { clientInfo, noteDialogClosed } from '../utils/clientInfo';
 import type { FeedbackType } from '../types';
 import { useFeedbackAttachments } from '../hooks/useFeedbackAttachments';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { COMPACT_HEIGHT_PX, useVisibleHeight } from '../hooks/useVisibleHeight';
 import { useWindowScrollPin } from '../hooks/useWindowScrollPin';
 import { FeedbackAttachments } from './FeedbackAttachments';
 
@@ -89,6 +90,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
   const id = (name: string) => `${uid}-${name}`;
 
   useBodyScrollLock(isOpen);
+  // A landscape iPad keyboard leaves a few hundred pixels (SCRUM-533): the panel is anchored at the
+  // top of that window and its chrome shrinks, or only the type field stays above the footer.
+  const visibleHeight = useVisibleHeight();
+  const compact = visibleHeight !== null && visibleHeight < COMPACT_HEIGHT_PX;
   // iOS scrolls the window itself to reveal a focused field, which the scroll lock cannot stop
   // (SCRUM-404). Pin it while the form is open and for a moment after it closes, then record what
   // the layout settled to, so the next report can describe the state after Done.
@@ -195,7 +200,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
     // The overlay follows the visible window rather than the layout viewport, so the panel is never
     // taller than what the keyboard leaves on screen — the height iOS scrolled the page to find.
     <div
-      className="fixed inset-x-0 top-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      className={`fixed inset-x-0 top-0 z-50 flex justify-center bg-black/60 backdrop-blur-xs ${
+        compact ? 'items-start p-2' : 'items-center p-4'
+      }`}
       style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-height, 100dvh)' }}
     >
       <div
@@ -203,12 +210,21 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
         aria-modal="true"
         aria-labelledby={id('title')}
         data-testid="feedback-modal"
+        data-compact={compact ? 'true' : undefined}
         onPaste={handlePaste}
         onFocus={revealField}
-        style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 2rem)' }}
+        style={{
+          maxHeight: compact
+            ? 'calc(var(--vv-height, 100dvh) - 1rem)'
+            : 'calc(var(--vv-height, 100dvh) - 2rem)',
+        }}
         className="w-full max-w-md bg-dark-800 border border-dark-600 rounded-xl shadow-2xl flex flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-dark-600 shrink-0">
+        <div
+          className={`flex items-center justify-between px-5 border-b border-dark-600 shrink-0 ${
+            compact ? 'py-2' : 'py-4'
+          }`}
+        >
           <h2 id={id('title')} className="text-base font-semibold text-gray-100">
             Send feedback
           </h2>
@@ -232,7 +248,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 </p>
               )}
             </div>
-            <div className="flex justify-end px-5 py-4 border-t border-dark-600 shrink-0">
+            <div
+              className={`flex justify-end px-5 border-t border-dark-600 shrink-0 ${
+                compact ? 'py-2' : 'py-4'
+              }`}
+            >
               <button
                 ref={doneRef}
                 type="button"
@@ -247,7 +267,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
           <form onSubmit={handleSubmit} noValidate className="flex flex-col min-h-0">
             {/* Only the fields scroll: with the keyboard up the footer has to stay on screen, or
                 Done and Send are unreachable without hiding the keyboard (SCRUM-407). */}
-            <div className="px-5 py-4 space-y-4 overflow-y-auto overscroll-contain min-h-0 flex-1">
+            <div
+              className={`px-5 overflow-y-auto overscroll-contain min-h-0 flex-1 ${
+                compact ? 'py-2 space-y-2' : 'py-4 space-y-4'
+              }`}
+            >
               <div>
                 <label htmlFor={id('type')} className={labelClass}>
                   Feedback type
@@ -301,7 +325,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 </label>
                 <textarea
                   id={id('comments')}
-                  rows={5}
+                  rows={compact ? 3 : 5}
                   value={comments}
                   maxLength={MAX_COMMENTS}
                   onChange={(e) => setComments(e.target.value)}
@@ -349,7 +373,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, m
                 </p>
               )}
             </div>
-            <div className="flex justify-end gap-2 px-5 py-4 border-t border-dark-600 shrink-0">
+            <div
+              className={`flex justify-end gap-2 px-5 border-t border-dark-600 shrink-0 ${
+                compact ? 'py-2' : 'py-4'
+              }`}
+            >
               <button
                 type="button"
                 onClick={close}
