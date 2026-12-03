@@ -138,6 +138,47 @@ def test_weather_for_unknown_location_is_404(client, open_meteo):
     assert open_meteo.call_count == 0
 
 
+# ---------------------------------------------------------------------------
+# SCRUM-518: large responses are gzipped when the client asks for it
+# ---------------------------------------------------------------------------
+
+
+def test_a_large_api_response_is_compressed_for_a_client_that_asks(client, open_meteo):
+    """A full 20 x 20 grid is 61 KB raw and 4.8 KB gzipped, so a phone on a weak link needs
+    the compressed form; the decoded body is unchanged (SCRUM-518)."""
+    from factories import grid_item
+
+    open_meteo.respond_sequence(
+        [grid_item()] * 150,  # the service fetches a view in chunks of 150 points
+        [grid_item()] * 150,
+        [grid_item()] * 100,
+    )
+    params = {
+        "min_lat": 47.0,
+        "max_lat": 49.0,
+        "min_lon": -123.0,
+        "max_lon": -121.0,
+        "cols": 20,
+        "rows": 20,
+    }
+
+    gzipped = client.get("/api/weather/grid", params=params, headers={"Accept-Encoding": "gzip"})
+    plain = client.get("/api/weather/grid", params=params, headers={"Accept-Encoding": "identity"})
+
+    assert gzipped.status_code == 200 and plain.status_code == 200
+    assert gzipped.headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in plain.headers
+    assert gzipped.json() == plain.json()  # the body is decoded unchanged
+
+
+def test_a_small_response_is_left_uncompressed(client):
+    # The health and config bodies are a few dozen bytes, so gzip would only add overhead.
+    response = client.get("/api/health", headers={"Accept-Encoding": "gzip"})
+
+    assert response.status_code == 200
+    assert "content-encoding" not in response.headers
+
+
 def test_every_response_carries_the_security_headers(client):
     # The public single-page app had none of these before SCRUM-272.
     response = client.get("/api/health")
