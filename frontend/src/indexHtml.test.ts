@@ -21,9 +21,22 @@ const html = readShell();
 
 describe('index.html', () => {
   it('loads every stylesheet and script from the app itself', () => {
-    const external = [...html.matchAll(/(?:href|src)="(https?:\/\/[^"]+)"/g)].map((match) => match[1]);
+    // Only stylesheets and scripts: the preconnect and dns-prefetch hints name other origins on
+    // purpose, and a regex over every href would read them as a blocked dependency (SCRUM-525).
+    const external = [
+      ...html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="(https?:\/\/[^"]+)"/g),
+      ...html.matchAll(/<script[^>]+src="(https?:\/\/[^"]+)"/g),
+    ].map((match) => match[1]);
 
     expect(external).toEqual([]);
+  });
+
+  it('opens the tile connection before the map asks for a tile (SCRUM-525)', () => {
+    // CARTO is the default base and the substrate under every chart, so it gets a real connection;
+    // the two fallbacks only need their name resolved.
+    expect(html).toContain('<link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />');
+    expect(html).toContain('<link rel="dns-prefetch" href="https://server.arcgisonline.com" />');
+    expect(html).toContain('<link rel="dns-prefetch" href="https://tile.openstreetmap.org" />');
   });
 
   it('keeps Leaflet out of the shell, since main.tsx imports its CSS', () => {

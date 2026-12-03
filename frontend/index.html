@@ -8,6 +8,12 @@
          map instead of a white bar (SCRUM-523). -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0d1117" />
+    <!-- The map's first tiles are CARTO's, on the default base and under every chart, so the
+         connection is opened while the bundle parses (SCRUM-525). `crossorigin` matches the CORS
+         request every tile layer makes; the two fallback origins only get a DNS lookup. -->
+    <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />
+    <link rel="dns-prefetch" href="https://server.arcgisonline.com" />
+    <link rel="dns-prefetch" href="https://tile.openstreetmap.org" />
     <title>Wind Map - Weather & Wind Predictions</title>
     <!-- Leaflet's CSS is imported in src/main.tsx and bundled: a CDN <link> is blocked by the CSP. -->
   </head>
