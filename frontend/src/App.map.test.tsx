@@ -56,9 +56,10 @@ const seattleForecast = makeForecast(
 const [oak, seattle] = mockLocations;
 
 
-/** Open the Preferences pop-up from the navbar gear (SCRUM-107). */
-function openPreferences() {
+/** Open the Preferences pop-up from the navbar gear (SCRUM-107); its chunk loads on first open. */
+async function openPreferences() {
   fireEvent.click(screen.getByRole('button', { name: 'Preferences' }));
+  await screen.findByLabelText('Close preferences');
 }
 
 
@@ -149,7 +150,7 @@ describe('App map integration (SCRUM-126)', () => {
     );
 
     fireEvent.click(screen.getByTestId('map-settings-button'));
-    const chart = screen.getByTestId('tile-layer-paper-chart').querySelector('input')!;
+    const chart = (await screen.findByTestId('tile-layer-paper-chart')).querySelector('input')!;
     fireEvent.click(chart);
 
     await waitFor(() =>
@@ -211,7 +212,7 @@ describe('App map integration (SCRUM-126)', () => {
     (api.fetchAppConfig as any).mockResolvedValue({ feedback_enabled: true });
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Send feedback' }));
-    expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Send feedback' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog', { name: 'Send feedback' })).toBeNull();
   });
@@ -294,7 +295,7 @@ describe('App map integration (SCRUM-126)', () => {
     await clickGridPoint(gridPoint);
     await waitFor(() => expect(markerAt(48.78, -121.94)?.popupHtml).toContain('14 kt'));
 
-    openPreferences();
+    await openPreferences();
     fireEvent.click(screen.getByRole('radio', { name: '°C' }));
     fireEvent.change(screen.getByLabelText('Wind speed'), { target: { value: 'kmh' } });
 
