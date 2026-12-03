@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 from backend.app import config
 from backend.app.config import APP_VERSION, CARTO_API_KEY, CORS_ORIGINS, STATIC_DIR
@@ -65,6 +66,12 @@ if CORS_ORIGINS:
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
+
+# The map's JSON is large and highly repetitive: a 20 x 20 wind grid is 61 KB, and 4.8 KB once
+# gzipped, while the built bundle is 535 KB (SCRUM-518). Starlette's middleware compresses both
+# when the client asks for gzip, and the small /api/health and /api/config bodies stay as they are.
+# It is added first, so it sits inside the cache policy: a compressed response keeps Cache-Control.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 def cache_control_for(path: str, content_type: str) -> str | None:
