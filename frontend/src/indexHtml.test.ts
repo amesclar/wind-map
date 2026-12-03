@@ -29,4 +29,22 @@ describe('index.html', () => {
   it('keeps Leaflet out of the shell, since main.tsx imports its CSS', () => {
     expect(html).not.toContain('leaflet.css');
   });
+
+  it('declares the web app manifest and the dark browser chrome (SCRUM-523)', () => {
+    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
+    expect(html).toContain('<meta name="theme-color" content="#0d1117" />');
+  });
+
+  it('ships a manifest that adds the map to a home screen (SCRUM-523)', () => {
+    const manifest = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'public', 'manifest.webmanifest'), 'utf8'),
+    );
+
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.start_url).toBe('/');
+    expect(manifest.theme_color).toBe('#0d1117');
+    // The icon is the favicon's own glyph, so the installed app is recognisable.
+    expect(existsSync(resolve(process.cwd(), 'public', 'icon.svg'))).toBe(true);
+    expect(manifest.icons[0].sizes).toBe('any');
+  });
 });
