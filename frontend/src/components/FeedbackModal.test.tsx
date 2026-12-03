@@ -128,10 +128,11 @@ describe('FeedbackModal (SCRUM-179)', () => {
       expect(reveal).toHaveBeenCalledWith({ block: 'center' });
     });
 
-    it('gives the fields 16 px on a phone so iOS does not zoom the page (SCRUM-414)', () => {
+    it('gives the fields 16 px at every width so iOS does not zoom the page (SCRUM-414, SCRUM-532)', () => {
       // iOS scales the page up for a focused field under 16 px, and that zoom outlived the dialog:
       // the iPhone reports in SCRUM-412 and SCRUM-413 kept scale 1.1 and showed the top bar cropped
-      // at both edges. `sm:` restores the 14 px the wider layout uses.
+      // at both edges. SCRUM-532 showed the iPad did the same at the 14 px `sm:text-sm` kept from
+      // 640 px up, so no width goes back under 16 px now.
       renderModal();
       const fields = [
         screen.getByLabelText('Feedback type'),
@@ -143,8 +144,8 @@ describe('FeedbackModal (SCRUM-179)', () => {
       for (const field of fields) {
         const classes = field.className.split(/\s+/);
         expect(classes).toContain('text-base');
-        expect(classes).toContain('sm:text-sm');
         expect(classes).not.toContain('text-sm');
+        expect(classes).not.toContain('sm:text-sm');
       }
     });
 

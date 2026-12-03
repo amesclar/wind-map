@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2'><path d='M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2'/></svg>" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- `viewport-fit=cover` lets the shell read the top inset (SCRUM-532). Without it
+         `env(safe-area-inset-top)` is 0, so the padding the shell applies (SCRUM-521) did nothing
+         in Safari and the iPad drew the header under its top bar. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- A phone can add the map to its home screen, and the browser chrome follows the dark
          map instead of a white bar (SCRUM-523). -->
     <link rel="manifest" href="/manifest.webmanifest" />
