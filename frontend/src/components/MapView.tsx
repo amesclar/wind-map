@@ -216,7 +216,7 @@ export const MapView: React.FC<MapViewProps> = ({
         role="group"
         aria-label="Map zoom"
         data-testid="zoom-control"
-        className="absolute right-3 top-3 z-[800] flex w-7 flex-col items-stretch overflow-hidden rounded-lg border border-dark-600 bg-dark-800 shadow-lg"
+        className="zoom-control absolute right-3 top-3 z-[800] flex w-7 flex-col items-stretch overflow-hidden rounded-lg border border-dark-600 bg-dark-800 shadow-lg"
       >
         <button
           type="button"
