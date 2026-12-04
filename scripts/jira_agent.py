@@ -70,9 +70,10 @@ def cloud_id(base_url: str, transport: httpx.BaseTransport | None = None) -> str
 def _rejection(response: httpx.Response) -> str:
     """Name the rejected fields only: Jira's response body is never printed (SCRUM-179)."""
     try:
-        errors = response.json().get("errors") or {}
-    except (ValueError, AttributeError):
-        errors = {}
+        body = response.json()
+    except ValueError:
+        body = None
+    errors = body.get("errors") if isinstance(body, dict) else None
     fields = ", ".join(sorted(errors)) if isinstance(errors, dict) else ""
     return f"Jira returned {response.status_code}{f': {fields}' if fields else ''}"
 

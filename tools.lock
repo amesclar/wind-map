@@ -1,8 +1,8 @@
 {
   "jira_agent": {
     "repo": "amesclar/repo-tools",
-    "tag": "jira-agent-v0.1.0",
+    "tag": "jira-agent-v0.1.1",
     "path": "jira_agent/jira_agent.py",
-    "sha256": "a3042eb272b273b26297721aefc9c321d31e26da95878b5e7f8af72e22d45d1b"
+    "sha256": "a68bae0bde1d645b32e01a6ce266c8da8328c11969eff98d23d3b31250dad795"
   }
 }
