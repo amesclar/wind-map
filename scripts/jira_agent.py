@@ -7,11 +7,24 @@ the one write path for the agent. Reads may still use the connected integration.
     zsh -ic 'python scripts/jira_agent.py create --summary "..." --description-file - --points 1'
     zsh -ic 'python scripts/jira_agent.py attach SCRUM-123 --file shot.png'
 
-The token comes from the environment and never from the repository: `FREEBUFF_JIRA_KEY` by default, or
-the variable named with `--key-variable` (SCRUM-313, for example `KIRO_JIRA_KEY`), so two bots write as
-two different accounts. Because the key lives in the user's shell profile, a non-interactive agent
-shell has to run this through `zsh -ic`, exactly like `scripts/rebuild-container.sh` (SCRUM-262).
+Nothing here is specific to one site or one project. The token, the site, the project it files into and
+the field it writes an estimate to all come from the environment, so the same file serves every
+repository:
+
+    JIRA_BASE_URL          the site, e.g. https://example.atlassian.net (required)
+    JIRA_CLOUD_ID          the gateway id, when it is known and the lookup is not wanted
+    JIRA_FEEDBACK_PROJECT  the default project for `create` (required unless --project is given)
+    JIRA_ESTIMATE_FIELD    the custom field `--points` writes, e.g. customfield_12345
+    FREEBUFF_JIRA_KEY      the token by default, or the variable named with `--key-variable`
+                           (SCRUM-313, for example `KIRO_JIRA_KEY`), so two bots write as two
+                           different accounts
+
+The token comes from the environment and never from the repository. Because the key lives in the
+user's shell profile, a non-interactive agent shell has to run this through `zsh -ic`, exactly like
+`scripts/rebuild-container.sh` (SCRUM-262).
 """
+
+from __future__ import annotations
 
 import argparse
 import json
@@ -23,13 +36,15 @@ from typing import Any
 
 import httpx
 
-DEFAULT_BASE_URL = "https://nehes.atlassian.net"
+BASE_URL_VARIABLE = "JIRA_BASE_URL"
+CLOUD_ID_VARIABLE = "JIRA_CLOUD_ID"
+PROJECT_VARIABLE = "JIRA_FEEDBACK_PROJECT"
+ESTIMATE_VARIABLE = "JIRA_ESTIMATE_FIELD"
 GATEWAY = "https://api.atlassian.com/ex/jira"
 TIMEOUT_SECONDS = 10.0
 # The app gives its own feedback upload a minute (SCRUM-219); a screenshot needs the same room.
 ATTACH_TIMEOUT_SECONDS = 60.0
 DEFAULT_KEY_VARIABLE = "FREEBUFF_JIRA_KEY"
-ESTIMATE_FIELD = "customfield_10016"
 ISSUE_KEY = re.compile(r"[A-Z][A-Z0-9_]*-\d+")
 
 
@@ -56,7 +71,7 @@ def _rejection(response: httpx.Response) -> str:
     """Name the rejected fields only: Jira's response body is never printed (SCRUM-179)."""
     try:
         errors = response.json().get("errors") or {}
-    except ValueError, AttributeError:
+    except (ValueError, AttributeError):
         errors = {}
     fields = ", ".join(sorted(errors)) if isinstance(errors, dict) else ""
     return f"Jira returned {response.status_code}{f': {fields}' if fields else ''}"
@@ -85,8 +100,11 @@ class JiraAgent:
         self._token = (token if token is not None else os.getenv(key_variable, "")).strip()
         if not self._token:
             raise AgentError(f"{key_variable} is not set")
-        self.base_url = (base_url or os.getenv("JIRA_BASE_URL", "") or DEFAULT_BASE_URL).rstrip("/")
-        self._cloud = cloud
+        resolved = (base_url or os.getenv(BASE_URL_VARIABLE, "")).strip()
+        if not resolved:
+            raise AgentError(f"{BASE_URL_VARIABLE} is not set")
+        self.base_url = resolved.rstrip("/")
+        self._cloud = cloud if cloud is not None else (os.getenv(CLOUD_ID_VARIABLE, "").strip() or None)
         self._transport = transport
 
     def _gateway(self) -> str:
@@ -127,15 +145,20 @@ class JiraAgent:
         parent: str | None = None,
     ) -> dict[str, str]:
         """File one issue as the agent account and return `{key, url}`."""
+        if not project.strip():
+            raise AgentError(f"a project is required: pass --project or set {PROJECT_VARIABLE}")
         fields: dict[str, Any] = {
-            "project": {"key": project},
+            "project": {"key": project.strip()},
             "summary": summary,
             "issuetype": {"name": issue_type},
         }
         if description:
             fields["description"] = description
         if points is not None:
-            fields[ESTIMATE_FIELD] = points
+            estimate = os.getenv(ESTIMATE_VARIABLE, "").strip()
+            if not estimate:
+                raise AgentError(f"{ESTIMATE_VARIABLE} is not set, so --points has nowhere to go")
+            fields[estimate] = points
         if labels:
             fields["labels"] = labels
         if parent:
@@ -152,8 +175,8 @@ class JiraAgent:
     ) -> dict[str, str]:
         """Move `key` to another status, then set `resolution` when asked.
 
-        The SCRUM transitions have no screen, so a resolution sent with the transition is rejected;
-        it is written afterwards, which is what the integration does (SCRUM-142).
+        Transitions with no screen reject a resolution sent with them, so it is written afterwards,
+        which is what the integration does (SCRUM-142).
         """
         transitions = self._send("GET", f"/rest/api/2/issue/{key}/transitions").get("transitions") or []
         chosen = _match_transition(transitions, to, transition_id)
@@ -272,7 +295,7 @@ def _text_options(parser: argparse.ArgumentParser, name: str, help_text: str) ->
     """Add a `--<name>` / `--<name>-file` pair, where `-` reads standard input."""
     group = parser.add_mutually_exclusive_group()
     group.add_argument(f"--{name}", help=help_text)
-    group.add_argument(f"--{name}-file", help=f"Read the {name} from this file, or from stdin with '-'.", default=None)
+    group.add_argument(f"--{name}-file", help=f"Read the {name} from this file, or from stdin with '-'", default=None)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -288,7 +311,11 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("myself", parents=[common], help="Show the account the token belongs to.")
 
     create = commands.add_parser("create", parents=[common], help="File one issue.")
-    create.add_argument("--project", default=os.getenv("JIRA_FEEDBACK_PROJECT", "SCRUM"))
+    create.add_argument(
+        "--project",
+        default=os.getenv(PROJECT_VARIABLE, ""),
+        help=f"Project key (default: ${PROJECT_VARIABLE}).",
+    )
     create.add_argument("--summary", required=True)
     create.add_argument("--type", dest="issue_type", default="Task")
     create.add_argument("--points", type=int)
@@ -309,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     field = commands.add_parser("set", parents=[common], help="Write raw field values.")
     field.add_argument("key")
-    field.add_argument("--fields", required=True, help="JSON object, e.g. '{\"customfield_10016\": 1}'.")
+    field.add_argument("--fields", required=True, help="JSON object, e.g. '{\"customfield_12345\": 1}'.")
 
     attach = commands.add_parser("attach", parents=[common], help="Attach one file to an issue.")
     attach.add_argument("key")

@@ -1,0 +1,32 @@
+name: tools-pin
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Refetch every pinned tool and compare the copy
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, urllib.request
+
+          pins = json.load(open("tools.lock"))
+          for name, pin in pins.items():
+              url = f"https://raw.githubusercontent.com/{pin['repo']}/{pin['tag']}/{pin['path']}"
+              data = urllib.request.urlopen(url, timeout=30).read()
+              digest = hashlib.sha256(data).hexdigest()
+              if digest != pin["sha256"]:
+                  raise SystemExit(f"{name}: {pin['path']} at {pin['tag']} is {digest}, not {pin['sha256']}")
+              copy = pathlib.Path("scripts", f"{name}.py").read_bytes()
+              if copy != data:
+                  raise SystemExit(f"{name}: scripts/{name}.py is not the copy pinned at {pin['tag']}")
+              print(f"{name}: OK")
+          PY
