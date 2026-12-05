@@ -1,0 +1,29 @@
+name: rules-pin-bootstrap
+
+on:
+  push:
+    branches: ["feature/SCRUM-583-pin-ai-rules-v0-2-4"]
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync, render and push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" work
+          cd work
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 scripts/rules.py sync v0.2.4
+          python3 scripts/rules.py render
+          python3 scripts/rules.py check
+          if [ -z "$(git status --porcelain)" ]; then echo "nothing to commit"; exit 0; fi
+          git add -A
+          git commit -m "SCRUM-583: pin ai-rules v0.2.4"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
