@@ -15,11 +15,13 @@ The policy here is stack-blind. Which command runs is the stack profile's busine
 - **Fix findings; do not hide them.** Never make a check pass by disabling it, lowering a coverage
   threshold or adding a blanket suppression. A suppression needs a one-line reason next to it, in the
   code or the config.
-- **Coverage thresholds ratchet up.** Each gate sits at the measured baseline rounded down, so it fails
-  on a drop instead of tolerating one: `{backend_coverage}` for the backend gate and
-  `{frontend_coverage}` for the frontend gate. Raise a threshold with the release in which the baseline
-  rises above it; lower one only with a linked ticket that states why, and record the new numbers in
-  that release's notes.
+- **Coverage thresholds ratchet up.** Each coverage gate a profile declares in its `coverage-gates`
+  line sits at that gate's measured baseline rounded down, so it fails on a drop instead of tolerating
+  one. The threshold is that gate's own parameter in `rules.json` — `backend_coverage` for a declared
+  backend gate, `frontend_coverage` for a declared frontend gate — and a copy sets only the gates it
+  has: no frontend gate, no `frontend_coverage`, and no sentence here claiming one. Raise a threshold
+  with the release in which the baseline rises above it; lower one only with a linked ticket that
+  states why, and record the new numbers in that release's notes.
 - **One source, generated files.** A value that appears in more than one file is generated from one
   source, and a test fails when a generated file drifts. Do not edit a generated file by hand; change the
   source and regenerate.

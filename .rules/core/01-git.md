@@ -11,6 +11,14 @@ placeholders from `rules.json`; it does not rewrite them.
   ticket, its links and its child tickets is allowed; questions about unclear scope go in the reply.
 - **Then wait for direction.** Do not implement, branch or change files for that ticket until the user
   explicitly says to proceed (for example "implement {project_key}-123" or "go ahead").
+- **Name the owning repository in the tracker's system field.** A ticket carries the repository its change
+  lands in, in the field the tracker keeps for it (`System` in Jira), and the value is one the field
+  already offers. Read the field's options before the write: if the owning repository has no option,
+  stop, say which option is missing and which repository needs it, and leave the field unset. Do not
+  invent the option, create it, substitute a near match or fall back to a retired one; a person adds the
+  option in the tracker's field configuration first, and the value is set once it exists.
+- **The value comes from the ticket, not from the checkout.** The repository is the one that owns the code
+  the ticket changes; the repository the working copy happens to be is not evidence of it.
 - **The ticket appears in the branch, the commit and the pull request.** The project key is
   `{project_key}`.
 - **Branch naming:** `feature/{project_key}-123-<description>` or `fix/{project_key}-123-<description>`,
