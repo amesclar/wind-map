@@ -1,5 +1,5 @@
 <!-- GENERATED FILE. Do not edit by hand. -->
-<!-- Source of truth: the .rules/ layers (core at https://github.com/amesclar/ai-rules v0.1.0, stack python-react, then group and local).
+<!-- Source of truth: the .rules/ layers (core at https://github.com/amesclar/ai-rules v0.2.4, stack python-react, then group and local).
      Change a rule there, then run: python scripts/rules.py render -->
 
 # Project rules for AI coding tools
@@ -23,6 +23,14 @@ placeholders from `rules.json`; it does not rewrite them.
   ticket, its links and its child tickets is allowed; questions about unclear scope go in the reply.
 - **Then wait for direction.** Do not implement, branch or change files for that ticket until the user
   explicitly says to proceed (for example "implement SCRUM-123" or "go ahead").
+- **Name the owning repository in the tracker's system field.** A ticket carries the repository its change
+  lands in, in the field the tracker keeps for it (`System` in Jira), and the value is one the field
+  already offers. Read the field's options before the write: if the owning repository has no option,
+  stop, say which option is missing and which repository needs it, and leave the field unset. Do not
+  invent the option, create it, substitute a near match or fall back to a retired one; a person adds the
+  option in the tracker's field configuration first, and the value is set once it exists.
+- **The value comes from the ticket, not from the checkout.** The repository is the one that owns the code
+  the ticket changes; the repository the working copy happens to be is not evidence of it.
 - **The ticket appears in the branch, the commit and the pull request.** The project key is
   `SCRUM`.
 - **Branch naming:** `feature/SCRUM-123-<description>` or `fix/SCRUM-123-<description>`,
@@ -84,11 +92,13 @@ The policy here is stack-blind. Which command runs is the stack profile's busine
 - **Fix findings; do not hide them.** Never make a check pass by disabling it, lowering a coverage
   threshold or adding a blanket suppression. A suppression needs a one-line reason next to it, in the
   code or the config.
-- **Coverage thresholds ratchet up.** Each gate sits at the measured baseline rounded down, so it fails
-  on a drop instead of tolerating one: `97` for the backend gate and
-  `94` for the frontend gate. Raise a threshold with the release in which the baseline
-  rises above it; lower one only with a linked ticket that states why, and record the new numbers in
-  that release's notes.
+- **Coverage thresholds ratchet up.** Each coverage gate a profile declares in its `coverage-gates`
+  line sits at that gate's measured baseline rounded down, so it fails on a drop instead of tolerating
+  one. The threshold is that gate's own parameter in `rules.json` — `backend_coverage` for a declared
+  backend gate, `frontend_coverage` for a declared frontend gate — and a copy sets only the gates it
+  has: no frontend gate, no `frontend_coverage`, and no sentence here claiming one. Raise a threshold
+  with the release in which the baseline rises above it; lower one only with a linked ticket that
+  states why, and record the new numbers in that release's notes.
 - **One source, generated files.** A value that appears in more than one file is generated from one
   source, and a test fails when a generated file drifts. Do not edit a generated file by hand; change the
   source and regenerate.
@@ -186,6 +196,7 @@ CI gates the release, the review produces tickets.
 <!-- from .rules/stack.md (python-react) -->
 
 <!-- profile: python-react -->
+<!-- coverage-gates: backend, frontend -->
 # Stack profile: Python backend and React frontend in one repository
 
 Supplies the commands the stack-blind rules leave to "your gates", for one repository with a Python

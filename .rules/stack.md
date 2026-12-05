@@ -1,4 +1,5 @@
 <!-- profile: python-react -->
+<!-- coverage-gates: backend, frontend -->
 # Stack profile: Python backend and React frontend in one repository
 
 Supplies the commands the stack-blind rules leave to "your gates", for one repository with a Python
