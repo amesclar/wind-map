@@ -139,7 +139,10 @@ def test_parameters_are_substituted_and_none_is_left_behind():
     assert "{project_key}" not in content
     assert "{backend_coverage}" not in content
     assert "SCRUM-123" in content
-    assert "coverage at 97" in content or "`97`" in content
+    # From v0.2.4 the core names the gate's parameter instead of substituting its number, so that a
+    # copy without a frontend gate can set only the gate it has. The rendered target must still name
+    # the gate this repository declares.
+    assert "`backend_coverage`" in content
 
 
 def test_no_wind_map_value_reaches_the_vendored_upstream_text():
