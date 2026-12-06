@@ -5,19 +5,28 @@ and the model rule live in one place. Callers handle `httpx.HTTPError`.
 """
 
 import asyncio
+import logging
+import os
+import time
 import weakref
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 
+from backend.app import open_meteo_config
 from backend.app.config import (
     DEFAULT_MODEL,
+    OPEN_METEO_ELEVATION_URL,
+    OPEN_METEO_FORECAST_URL,
+    OPEN_METEO_MARINE_URL,
     OPEN_METEO_RETRIES,
     OPEN_METEO_TIMEOUT_SECONDS,
     PROVIDER_ONLY_MODELS,
 )
 from backend.app.services import open_meteo_usage, rate_limit, upstream
+
+logger = logging.getLogger(__name__)
 
 # Open-Meteo throttles with 429 and occasionally returns a transient gateway error. Retrying those
 # briefly (SCRUM-166) keeps a range export from turning a momentary limit into a failed hour.
@@ -142,26 +151,97 @@ def forecast_params(model: str) -> dict[str, Any]:
     return params
 
 
-async def get_json(
+# Self-hosted fallback (SCRUM-266). The public API stays primary: a 429 or 503 moves the same
+# request to the instance at OPEN_METEO_FALLBACK_BASE_URL, and whichever provider answered is tried
+# first for a cooldown window, so a throttled minute pays one extra attempt rather than one per
+# request. A short cached probe keeps a dead fallback from costing a timeout every time. Only the
+# provider is logged, never the request parameters (SCRUM-253).
+FALLBACK_STATUS = frozenset({429, 503})
+FALLBACK_PROBE_TIMEOUT_SECONDS = 2.0
+FALLBACK_PROBE_TTL_SECONDS = 30.0
+FALLBACK_COOLDOWN_SECONDS = 300.0
+
+
+class _FallbackState:
+    """The provider that answered last, how long to prefer it, and the last health probe."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.preferred = "public"
+        self.until = 0.0
+        self.probe: tuple[float, bool] | None = None
+
+
+_fallback = _FallbackState()
+
+
+def reset_fallback_state() -> None:
+    """Forget the preferred provider and the cached probe (tests call this between cases)."""
+    _fallback.reset()
+
+
+def fallback_base_url() -> str:
+    """The configured self-hosted base, or "" when the fallback is off."""
+    return open_meteo_config.normalize_base(os.getenv(open_meteo_config.FALLBACK_BASE_URL_VARIABLE), "")
+
+
+def _fallback_url(url: str) -> str | None:
+    """The fallback twin of a primary URL, or None when this URL has no fallback."""
+    base = fallback_base_url()
+    if not base:
+        return None
+    path = {
+        OPEN_METEO_FORECAST_URL: "/v1/forecast",
+        OPEN_METEO_ELEVATION_URL: "/v1/elevation",
+        OPEN_METEO_MARINE_URL: "/v1/marine",
+    }.get(url)
+    return None if path is None else f"{base}{path}"
+
+
+def _switchable(error: BaseException) -> bool:
+    """True when the provider is throttling or unavailable, so the other one should try."""
+    if isinstance(error, QuotaExceededError):
+        return True  # a 429, translated once its retries are spent
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code in FALLBACK_STATUS
+    return False
+
+
+async def _fallback_healthy(base: str) -> bool:
+    """A short cached probe, so a dead fallback costs no per-request timeout (SCRUM-266)."""
+    now = time.monotonic()
+    if _fallback.probe is not None and now - _fallback.probe[0] < FALLBACK_PROBE_TTL_SECONDS:
+        return _fallback.probe[1]
+    try:
+        response = await _client().get(
+            f"{base}/v1/forecast",
+            params={"latitude": 0, "longitude": 0, "current": "temperature_2m"},
+            timeout=FALLBACK_PROBE_TIMEOUT_SECONDS,
+        )
+        healthy = response.status_code < 500 and response.status_code != 429
+    except httpx.HTTPError:
+        healthy = False
+    _fallback.probe = (time.monotonic(), healthy)
+    return healthy
+
+
+def _remember(provider: str) -> None:
+    """Prefer `provider` for the cooldown, and log who served the request without its params."""
+    _fallback.preferred = provider
+    _fallback.until = time.monotonic() + FALLBACK_COOLDOWN_SECONDS
+    logger.info("Open-Meteo: request served by the %s provider", provider)
+
+
+async def _attempt(
     url: str,
     params: dict[str, Any],
-    timeout: float = OPEN_METEO_TIMEOUT_SECONDS,
-    retries: int = OPEN_METEO_RETRIES,
-    label: str | None = None,
+    timeout: float,
+    retries: int,
+    label: str | None,
 ) -> Any:
-    """GET `url` and return the decoded JSON body. Raises httpx.HTTPError on network
-    errors and non-2xx responses.
-
-    Every attempt's quota headers are recorded for the usage log (SCRUM-327); `label` names the
-    caller, so the log can tell a grid view from a point forecast when both use the same URL.
-
-    One retry policy only (SCRUM-174): the shared loop in `upstream` honours `Retry-After`, so the
-    client keeps its default transport retries off rather than stacking a second, invisible policy
-    that could multiply upstream attempts. Connection-level failures keep the same budget
-    (SCRUM-176) and are retried immediately, which is what the transport used to do. What stays
-    Open-Meteo's own is the meaning of two statuses (SCRUM-359): the coverage 400 and a spent
-    quota.
-    """
+    """One provider's attempt budget: the shared retry loop plus Open-Meteo's own meanings."""
     client = _client()
 
     def translate(response: httpx.Response) -> BaseException | None:
@@ -187,3 +267,59 @@ async def get_json(
         translate=translate,
         delay=retry_delay,
     )
+
+
+async def get_json(
+    url: str,
+    params: dict[str, Any],
+    timeout: float = OPEN_METEO_TIMEOUT_SECONDS,
+    retries: int = OPEN_METEO_RETRIES,
+    label: str | None = None,
+) -> Any:
+    """GET `url` and return the decoded JSON body. Raises httpx.HTTPError on network
+    errors and non-2xx responses.
+
+    Every attempt's quota headers are recorded for the usage log (SCRUM-327); `label` names the
+    caller, so the log can tell a grid view from a point forecast when both use the same URL.
+
+    One retry policy only (SCRUM-174): the shared loop in `upstream` honours `Retry-After`, so the
+    client keeps its default transport retries off rather than stacking a second, invisible policy
+    that could multiply upstream attempts. Connection-level failures keep the same budget
+    (SCRUM-176) and are retried immediately, which is what the transport used to do. What stays
+    Open-Meteo's own is the meaning of two statuses (SCRUM-359): the coverage 400 and a spent
+    quota.
+
+    When a fallback is configured (SCRUM-266), a 429 or 503 from one provider is retried once
+    against the other, after the cached probe says it is answering. With no fallback set, or with
+    both providers failing, this raises exactly what it raised before.
+    """
+    fallback = _fallback_url(url)
+    if fallback is None:
+        return await _attempt(url, params, timeout, retries, label)
+
+    prefer_fallback = _fallback.preferred == "fallback" and time.monotonic() < _fallback.until
+    order = [fallback, url] if prefer_fallback else [url, fallback]
+    first_error: BaseException | None = None
+    for candidate in order:
+        if candidate == fallback and not await _fallback_healthy(fallback_base_url()):
+            logger.warning("Open-Meteo: the fallback is not answering; using the public API")
+            continue
+        try:
+            result = await _attempt(candidate, params, timeout, retries, label)
+        except (QuotaExceededError, httpx.HTTPStatusError) as exc:
+            if not _switchable(exc):
+                raise
+            first_error = first_error or exc
+            continue
+        except httpx.TransportError as exc:
+            # A preferred fallback that has just died must not block the public API; a public
+            # connection failure keeps today's 502.
+            if candidate != fallback:
+                raise
+            first_error = first_error or exc
+            continue
+        _remember("fallback" if candidate == fallback else "public")
+        return result
+    if first_error is None:  # pragma: no cover - the loop returns or records an error first
+        raise httpx.HTTPError("Open-Meteo request failed without an error")
+    raise first_error

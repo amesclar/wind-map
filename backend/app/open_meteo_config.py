@@ -21,6 +21,8 @@ DEFAULT_GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 BASE_URL_VARIABLE = "OPEN_METEO_BASE_URL"
 MARINE_BASE_URL_VARIABLE = "OPEN_METEO_MARINE_BASE_URL"
 GEOCODING_URL_VARIABLE = "OPEN_METEO_GEOCODING_URL"
+# The self-hosted instance the client falls back to on 429/503 (SCRUM-266); unset means off.
+FALLBACK_BASE_URL_VARIABLE = "OPEN_METEO_FALLBACK_BASE_URL"
 
 
 def normalize_base(value: str | None, default: str) -> str:
