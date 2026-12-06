@@ -1,17 +1,19 @@
-"""Feedback attachments (SCRUM-219): content sniffing, safe names and the size caps.
+"""Attachment rules: content sniffing, safe names and the size caps.
 
-Files are identified by their bytes, never by the name the browser sent: a PNG renamed `.txt` is
-still a PNG, and an SVG or HTML document named `.png` is refused. Plain text is the one type with
-no signature, so there the extension has to be one of the text ones *and* the bytes have to decode
-as UTF-8 without control characters or markup.
+Files are identified by their bytes, never by the name the browser sent: a PNG renamed `.txt` is still
+a PNG, and an SVG or HTML document named `.png` is refused. Plain text is the one type with no
+signature, so there the extension has to be a text one *and* the bytes have to decode as UTF-8 without
+control characters or markup.
 """
+
+from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 
 from starlette.datastructures import UploadFile
 
-from backend.app import config
+from feedback.api import config
 
 MAX_NAME = 100
 TEXT_EXTENSIONS = frozenset({".txt", ".log", ".csv", ".json"})
@@ -24,7 +26,8 @@ _MARKUP = re.compile(r"^\s*(?:<!--|<\?xml|<!doctype|<html|<svg|<script)", re.IGN
 class AttachmentError(Exception):
     """A file violated a cap or the type allow-list; `status_code` is the HTTP answer."""
 
-    def __init__(self, status_code: int, code: str, message: str) -> None:
+    def __init__(self, status_code, code, message):
+        # type: (int, str, str) -> None
         super().__init__(message)
         self.status_code = status_code
         self.code = code
@@ -33,21 +36,23 @@ class AttachmentError(Exception):
 
 @dataclass(frozen=True)
 class Attachment:
-    """One validated file, ready to be posted to Jira."""
+    """One validated file, ready to be posted to the tracker."""
 
     name: str
     content: bytes
     content_type: str
 
 
-def extension_of(name: str) -> str:
+def extension_of(name):
+    # type: (str) -> str
     """Lower-case extension of the file's base name, or "" when it has none."""
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     stem, dot, ext = base.rpartition(".")
     return f".{ext.lower()}" if dot and stem else ""
 
 
-def detect_type(data: bytes) -> tuple[str, str] | None:
+def detect_type(data):
+    # type: (bytes) -> tuple[str, str] | None
     """The canonical `(extension, MIME type)` for a known signature, or None."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return ".png", "image/png"
@@ -62,7 +67,8 @@ def detect_type(data: bytes) -> tuple[str, str] | None:
     return None
 
 
-def is_plain_text(data: bytes) -> bool:
+def is_plain_text(data):
+    # type: (bytes) -> bool
     """UTF-8 text with no NUL or control characters, and not an HTML/SVG/XML document."""
     try:
         text = data.decode("utf-8")
@@ -75,7 +81,8 @@ def is_plain_text(data: bytes) -> bool:
     return not _MARKUP.match(text[:512])
 
 
-def sanitize_name(name: str, extension: str) -> str:
+def sanitize_name(name, extension):
+    # type: (str, str) -> str
     """Base name only, no control or path characters, the detected extension, at most 100 chars."""
     base = _UNSAFE.sub("", name.replace("\\", "/").rsplit("/", 1)[-1]).strip().strip(".")
     known = extension_of(base)
@@ -85,15 +92,24 @@ def sanitize_name(name: str, extension: str) -> str:
     return f"{stem[: MAX_NAME - len(extension)]}{extension}"
 
 
-async def load_attachment(upload: UploadFile, remaining_bytes: int) -> Attachment:
+async def load_attachment(upload: UploadFile, remaining_bytes: int, settings=None) -> Attachment:
     """Validate one uploaded file against the caps and the type allow-list."""
+    settings = settings or config.load()
     content = await upload.read()
     if not content:
         raise AttachmentError(415, "feedback_attachment_type", "Empty files cannot be attached")
-    if len(content) > config.FEEDBACK_MAX_FILE_BYTES:
-        raise AttachmentError(413, "feedback_attachment_too_large", "Each file must be 4 MiB or smaller")
+    if len(content) > settings.max_file_bytes:
+        raise AttachmentError(
+            413,
+            "feedback_attachment_too_large",
+            f"Each file must be {max(1, settings.max_file_bytes // (1024 * 1024))} MiB or smaller",
+        )
     if len(content) > remaining_bytes:
-        raise AttachmentError(413, "feedback_attachments_too_large", "Files must total 12 MiB or less")
+        raise AttachmentError(
+            413,
+            "feedback_attachments_too_large",
+            f"Files must total {max(1, settings.max_files_bytes // (1024 * 1024))} MiB or less",
+        )
     detected = detect_type(content)
     if detected is not None:
         extension, content_type = detected

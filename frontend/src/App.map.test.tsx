@@ -34,7 +34,6 @@ vi.mock('./api/client', () => ({
   searchGeocode: vi.fn(),
   fetchWindGrid: vi.fn(),
   parseQuotaExhausted: vi.fn(),
-  submitFeedback: vi.fn(),
 }));
 
 import { captureMapCanvas } from './utils/captureMap';
@@ -213,7 +212,7 @@ describe('App map integration (SCRUM-126)', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Send feedback' }));
     expect(await screen.findByRole('dialog', { name: 'Send feedback' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog', { name: 'Send feedback' })).toBeNull();
   });
 

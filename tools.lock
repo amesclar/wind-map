@@ -4,5 +4,77 @@
     "tag": "jira-agent-v0.1.2",
     "path": "jira_agent/jira_agent.py",
     "sha256": "a68bae0bde1d645b32e01a6ce266c8da8328c11969eff98d23d3b31250dad795"
+  },
+  "copyable_version": {
+    "repo": "amesclar/repo-tools",
+    "tag": "copyable-version-v0.1.0",
+    "files": {
+      "copyable_version/src/VersionBadge.tsx": {
+        "sha256": "ff8199f4cf8e0ffe73aad20d7597c5ce51499017f08e9d0d0223eb287ac37308",
+        "copy": "frontend/src/vendor/copyable_version/VersionBadge.tsx"
+      },
+      "copyable_version/src/report.ts": {
+        "sha256": "c2ea76e2621dc4620b3e1ad7cfe57876346056a424585884dbac2d3c4545d741",
+        "copy": "frontend/src/vendor/copyable_version/report.ts"
+      },
+      "copyable_version/src/types.ts": {
+        "sha256": "7e70be04a31b64c6888e5407fd53bc21f819284951c42ca6227f6cb31baed066",
+        "copy": "frontend/src/vendor/copyable_version/types.ts"
+      }
+    }
+  },
+  "feedback": {
+    "repo": "amesclar/repo-tools",
+    "tag": "feedback-v0.1.0",
+    "files": {
+      "feedback/api/__init__.py": {
+        "sha256": "26d0e3dafa9c98aaa054ab7ed0ec52a7cb08376d122c8af5a7e6202bc7182fca",
+        "copy": "feedback/api/__init__.py"
+      },
+      "feedback/api/attachments.py": {
+        "sha256": "11b2c2e2215ac4e30ba8f760874deea299ba2da35bd9f3375d0d66a706edd356",
+        "copy": "feedback/api/attachments.py"
+      },
+      "feedback/api/config.py": {
+        "sha256": "1dfaa27ee7d1841f7c8db967cf2f972d7ecfabf77d288801978395995afd1ea5",
+        "copy": "feedback/api/config.py"
+      },
+      "feedback/api/jira.py": {
+        "sha256": "90d7c6b520c456c15f242741f936d1abd81f9106b242fd705f38926ea310c866",
+        "copy": "feedback/api/jira.py"
+      },
+      "feedback/api/limiter.py": {
+        "sha256": "870add957abcd05a486b9cf0ab791d2813795fc3c04238d5795e2916d1462d55",
+        "copy": "feedback/api/limiter.py"
+      },
+      "feedback/api/net.py": {
+        "sha256": "6d5c945a96331216e89defcdb618246e2cc779513f569c3b193c875130c8468c",
+        "copy": "feedback/api/net.py"
+      },
+      "feedback/api/router.py": {
+        "sha256": "c3639d68def4e6b9a2e0302b73caab1cf9d1ed2a19bad4f83f7214b3b54aca35",
+        "copy": "feedback/api/router.py"
+      },
+      "feedback/web/src/FeedbackButton.tsx": {
+        "sha256": "f15e6b7689214f2c7579b3caf72f1345e9de0d85524887dab50e8634374ac269",
+        "copy": "frontend/src/vendor/feedback/FeedbackButton.tsx"
+      },
+      "feedback/web/src/FeedbackDialog.tsx": {
+        "sha256": "8fa7828032457baa3463a6a0bec2ab4717f4aee123420e3acbcae3055ca22b3a",
+        "copy": "frontend/src/vendor/feedback/FeedbackDialog.tsx"
+      },
+      "feedback/web/src/api.ts": {
+        "sha256": "7c9e8352f11f7e03006ccc0eaf1ff499ad625adc0318a18982edce2a5d824c1f",
+        "copy": "frontend/src/vendor/feedback/api.ts"
+      },
+      "feedback/web/src/attachments.ts": {
+        "sha256": "b0ab80db3fc1dcba23b7ea35ae018b6d8bea602b5496198969e060d1c4542a9c",
+        "copy": "frontend/src/vendor/feedback/attachments.ts"
+      },
+      "feedback/web/src/report.ts": {
+        "sha256": "dfcca75e776fdb1f9c6d6bd796b6065d700a171cb6aeab4a76ef39fd0fbbed80",
+        "copy": "frontend/src/vendor/feedback/report.ts"
+      }
+    }
   }
 }

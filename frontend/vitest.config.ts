@@ -17,7 +17,10 @@ export default mergeConfig(
       coverage: {
         provider: 'v8',
         include: ['src/**/*.{ts,tsx}'],
-        exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/**/*.d.ts'],
+        // `src/vendor` is a copy of a tool published at a tag: its own repository's suite proves it
+        // and tools.lock pins the bytes (SCRUM-652), so measuring it here would dilute the floors
+        // that describe wind-map's own code.
+        exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/**/*.d.ts', 'src/vendor/**'],
         reporter: ['text-summary', 'lcov'],
         thresholds: { statements: 94, branches: 87, functions: 93, lines: 96 },
       },

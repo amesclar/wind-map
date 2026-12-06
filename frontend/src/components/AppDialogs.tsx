@@ -12,6 +12,8 @@
 import React, { Suspense } from 'react';
 import type { useMapExport } from '../hooks/useMapExport';
 import type { useMapSettings, useUnitPreferences } from '../hooks/useSettings';
+import { noteDialogClosed, viewportReport } from '../utils/clientInfo';
+import { APP_VERSION } from '../version';
 import { GOOGLE_MAP_EXPORT_DISABLED_REASON, osmRangeExportBlockedReason } from './mapTiles';
 
 const MapSettingsModal = React.lazy(() =>
@@ -20,8 +22,9 @@ const MapSettingsModal = React.lazy(() =>
 const PreferencesModal = React.lazy(() =>
   import('./PreferencesModal').then((module) => ({ default: module.PreferencesModal })),
 );
-const FeedbackModal = React.lazy(() =>
-  import('./FeedbackModal').then((module) => ({ default: module.FeedbackModal })),
+// SCRUM-652: the feedback form is the shared tool, pinned in tools.lock at feedback-v0.1.0.
+const FeedbackDialog = React.lazy(() =>
+  import('../vendor/feedback/FeedbackDialog').then((module) => ({ default: module.FeedbackDialog })),
 );
 const QuotaWarningDialog = React.lazy(() =>
   import('./QuotaWarningDialog').then((module) => ({ default: module.QuotaWarningDialog })),
@@ -77,6 +80,17 @@ export const AppDialogs: React.FC<AppDialogsProps> = ({
   // a click, so the chunk arrives within the same interaction and no placeholder is ever seen.
   const loading = null;
 
+  // The shared dialog carries nothing wind-map knows and the tool does not, so the two fields the
+  // app contributes travel in `extra`, which lands on the issue as their own lines: the live map zoom
+  // (SCRUM-320) and the layout numbers a misplaced shell leaves behind (SCRUM-399). A value there is
+  // capped at 200 characters by the tool's server, so the layout line arrives bounded.
+  const closeFeedback = () => {
+    // The line is written while the form is open; record the state it settles to as well, so the
+    // report filed straight afterwards carries it (SCRUM-404).
+    noteDialogClosed();
+    onCloseFeedback();
+  };
+
   return (
     <>
       {isMapSettingsOpen && (
@@ -111,7 +125,15 @@ export const AppDialogs: React.FC<AppDialogsProps> = ({
 
       {isFeedbackOpen && (
         <Suspense fallback={loading}>
-          <FeedbackModal isOpen={isFeedbackOpen} onClose={onCloseFeedback} mapZoom={mapZoom} />
+          <FeedbackDialog
+            open={isFeedbackOpen}
+            onClose={closeFeedback}
+            appVersion={APP_VERSION}
+            extra={{
+              ...(mapZoom === null ? {} : { map_zoom: mapZoom }),
+              viewport: viewportReport(),
+            }}
+          />
         </Suspense>
       )}
 

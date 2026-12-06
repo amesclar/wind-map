@@ -11,12 +11,13 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from backend.app import config
+from backend.app import config, feedback_settings
 from backend.app.config import APP_VERSION, CARTO_API_KEY, CORS_ORIGINS, STATIC_DIR
 from backend.app.database import clean_expired_cache, init_db
 from backend.app.net import client_ip
-from backend.app.routers import currents, feedback, geocode, grid, locations, maps, quota, tides, waves, weather
+from backend.app.routers import currents, geocode, grid, locations, maps, quota, tides, waves, weather
 from backend.app.services import land_mask, open_meteo, open_meteo_usage, rate_limit, readiness
+from feedback.api import build_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -230,7 +231,9 @@ app.include_router(currents.router)
 app.include_router(waves.router)
 app.include_router(tides.router)
 app.include_router(geocode.router)
-app.include_router(feedback.router)
+# Feedback (SCRUM-179, SCRUM-652): the copied tool owns the route, the caps and the Jira write;
+# `feedback_settings.load` hands it this app's own project, label, caps and proxy rules.
+app.include_router(build_router(settings_loader=feedback_settings.load))
 app.include_router(maps.router)
 
 

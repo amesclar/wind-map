@@ -1,3 +1,7 @@
+# tools-pin: every tool copied into this repository is still the file published at its tag (SCRUM-583,
+# SCRUM-652). A pin names the repository, the tag and either one file (`path`) or a tree (`files`), each
+# with the sha256 of the published bytes and where the copy lives here. The check refetches the tag and
+# compares both, so editing a copy without cutting a tag in the tool's repository fails review.
 name: tools-pin
 
 on:
@@ -5,28 +9,49 @@ on:
     branches: [develop, master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Refetch every pinned tool and compare the copy
+        env:
+          # raw.githubusercontent.com wants a token for a private tool repository; the checkout's own
+          # token is read-only and enough for a public one.
+          TOOLS_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
-          import hashlib, json, pathlib, urllib.request
+          import hashlib, json, os, pathlib, urllib.request
 
+          TOKEN = os.environ.get("TOOLS_TOKEN") or ""
           pins = json.load(open("tools.lock"))
+
+          def fetch(repo, tag, path):
+              url = f"https://raw.githubusercontent.com/{repo}/{tag}/{path}"
+              headers = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
+              return urllib.request.urlopen(
+                  urllib.request.Request(url, headers=headers), timeout=30
+              ).read()
+
+          def compare(name, label, data, digest, copy):
+              actual = hashlib.sha256(data).hexdigest()
+              if actual != digest:
+                  raise SystemExit(f"{name}: {label} at the tag is {actual}, not {digest}")
+              if pathlib.Path(copy).read_bytes() != data:
+                  raise SystemExit(f"{name}: {copy} is not the copy pinned at the tag")
+              print(f"{name}: {label} OK")
+
           for name, pin in pins.items():
-              url = f"https://raw.githubusercontent.com/{pin['repo']}/{pin['tag']}/{pin['path']}"
-              data = urllib.request.urlopen(url, timeout=30).read()
-              digest = hashlib.sha256(data).hexdigest()
-              if digest != pin["sha256"]:
-                  raise SystemExit(f"{name}: {pin['path']} at {pin['tag']} is {digest}, not {pin['sha256']}")
-              copy = pathlib.Path("scripts", f"{name}.py").read_bytes()
-              if copy != data:
-                  raise SystemExit(f"{name}: scripts/{name}.py is not the copy pinned at {pin['tag']}")
-              print(f"{name}: OK")
+              if "files" in pin:
+                  for path, entry in pin["files"].items():
+                      compare(name, path, fetch(pin["repo"], pin["tag"], path), entry["sha256"], entry["copy"])
+              else:
+                  data = fetch(pin["repo"], pin["tag"], pin["path"])
+                  compare(name, pin["path"], data, pin["sha256"], pin.get("copy", f"scripts/{name}.py"))
           PY

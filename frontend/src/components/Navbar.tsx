@@ -1,7 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { APP_VERSION } from '../version';
-import { buildVersionReport, clientInfo, copyText } from '../utils/clientInfo';
 import type { RefreshHint } from '../utils/refreshHint';
+// SCRUM-652: the badge that copies the version with the client details a feedback ticket carries is
+// the shared tool, pinned in tools.lock at copyable-version-v0.1.0; wind-map supplies its own name,
+// version and the live map zoom (SCRUM-320).
+import { VersionBadge } from '../vendor/copyable_version/VersionBadge';
 import {
   Wind,
   Layers,
@@ -77,24 +80,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const hintDescription = hint.detail ? `${hint.text} · ${hint.detail}` : hint.text;
   // A disabled button takes no pointer events and no focus, so the hint hangs off a wrapper.
   const [hintOpen, setHintOpen] = useState(false);
-  // SCRUM-319: the version badge copies the version with the client details a feedback ticket
-  // carries, and confirms it for a moment.
-  const [versionCopyStatus, setVersionCopyStatus] = useState<string | null>(null);
-  const versionCopyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (versionCopyTimer.current) clearTimeout(versionCopyTimer.current);
-    },
-    [],
-  );
-  const copyVersion = async () => {
-    const copied = await copyText(buildVersionReport({ ...clientInfo(), map_zoom: mapZoom }));
-    if (versionCopyTimer.current) clearTimeout(versionCopyTimer.current);
-    setVersionCopyStatus(
-      copied ? `v${APP_VERSION} copied to clipboard` : 'Could not copy the version',
-    );
-    versionCopyTimer.current = setTimeout(() => setVersionCopyStatus(null), 2500);
-  };
 
   return (
     <header className="h-14 bg-dark-900/90 backdrop-blur-md border-b border-dark-600 px-4 flex items-center justify-between z-40 relative gap-3">
@@ -106,26 +91,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="hidden sm:block">
           <h1 className="text-sm font-bold text-gray-100 tracking-wide flex items-center gap-1.5">
             Wind Map
-            <span className="relative">
-              <button
-                type="button"
-                data-testid="app-version"
-                title="Copy version and browser details"
-                onClick={copyVersion}
-                className="text-[10px] font-normal px-1.5 py-0.2 rounded bg-sky-950 text-sky-400 border border-sky-800/40 transition hover:bg-sky-900 hover:text-sky-300"
-              >
-                v{APP_VERSION}
-              </button>
-              {versionCopyStatus && (
-                <span
-                  role="status"
-                  data-testid="version-copy-status"
-                  className="absolute left-0 top-full z-50 mt-1 whitespace-nowrap rounded border border-dark-600 bg-dark-900/95 px-2 py-1 text-[10px] font-normal text-gray-200 shadow-lg"
-                >
-                  {versionCopyStatus}
-                </span>
-              )}
-            </span>
+            <VersionBadge appName="Wind Map" version={APP_VERSION} extra={{ map_zoom: mapZoom }} />
           </h1>
         </div>
       </div>
@@ -249,4 +215,3 @@ export const Navbar: React.FC<NavbarProps> = ({
     </header>
   );
 };
-
