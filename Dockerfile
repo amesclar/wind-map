@@ -76,8 +76,9 @@ RUN git clone -q --depth 1 --branch "v${LITESTREAM_VERSION}" \
     && test "$(git -C /src rev-parse HEAD)" = "${LITESTREAM_COMMIT}"
 
 WORKDIR /src
+
 RUN go get golang.org/x/net@v0.62.0 github.com/go-jose/go-jose/v4@v4.1.6 \
-    && CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH}" \
+    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
        go build -mod=mod -trimpath -ldflags "-s -w -X main.Version=${LITESTREAM_VERSION}" \
        -o /out/litestream ./cmd/litestream
 
@@ -126,6 +127,9 @@ COPY --from=frontend-builder /build/dist /app/static
 
 # Copy backend application and app version (SCRUM-91)
 COPY backend /app/backend
+# The feedback tool copied at feedback-v0.1.0 (SCRUM-652): `import feedback.api` resolves from
+# PYTHONPATH=/app, and tools.lock pins these bytes.
+COPY feedback /app/feedback
 COPY VERSION /app/VERSION
 
 # Expose web server port
