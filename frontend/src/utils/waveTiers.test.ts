@@ -5,7 +5,7 @@ import {
   formatWaveHeight,
   waveRangeLabel,
   waveTier,
-} from './waveTiers';
+} from '@chart-render/waveTiers';
 
 describe('waveTier (SCRUM-234)', () => {
   it('places heights in the ticket’s four tiers at their boundaries', () => {

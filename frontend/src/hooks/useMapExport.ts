@@ -24,7 +24,7 @@ import { saveMapPdf, type PdfOrientation, type PdfPageSize } from '../utils/pdfE
 import { captureRange, RangeCaptureError, type RangeFrame, type RangeProgress } from '../utils/rangeCapture';
 import { saveRangeImages, saveRangePdf } from '../utils/rangeOutput';
 import { SPEED_UNIT_LABEL } from '../utils/units';
-import { buildWindColorScale } from '../utils/windColorScale';
+import { buildWindColorScale } from '@chart-render/windColorScale';
 import { APP_VERSION } from '../version';
 
 /**

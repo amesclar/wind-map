@@ -13,7 +13,7 @@ import {
 } from '../components/mapTiles';
 import { CHART_TEMPERATURE_BANDS } from '../components/WindBarb';
 import type { UnitSystem, WindSpeedUnit } from '../types';
-import { WAVE_ATTRIBUTION_TEXT } from './waveTiers';
+import { WAVE_ATTRIBUTION_TEXT } from '@chart-render/waveTiers';
 import { formatStepLabel, floorToHour } from './forecastWindow';
 import { formatTemperatureFromF, roundKnotsInUnit, SPEED_UNIT_LABEL } from './units';
 

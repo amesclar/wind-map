@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import type { WindSpeedUnit } from '../types';
-import { legendTicks, MAX_WIND_KNOTS, windColorCssGradient } from '../utils/windColorScale';
+import { legendTicks, MAX_WIND_KNOTS, windColorCssGradient } from '@chart-render/windColorScale';
 import { knotsToUnit, SPEED_UNIT_LABEL } from '../utils/units';
 
 // The scale belongs to windColorScale so the export legend can share it; re-exported here for the
 // component's existing imports and tests (SCRUM-165).
-export { legendTicks } from '../utils/windColorScale';
+export { legendTicks } from '@chart-render/windColorScale';
 
 /**
  * The strip's fixed offset above the bottom of the map, which keeps it clear of the attribution.

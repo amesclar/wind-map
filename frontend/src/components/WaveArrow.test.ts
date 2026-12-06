@@ -9,7 +9,7 @@ import {
   travelDirection,
 } from './WaveArrow';
 import type { WavePoint, WaveSeriesPoint } from '../types';
-import { WAVE_TIER_OUTLINE } from '../utils/waveTiers';
+import { WAVE_TIER_OUTLINE } from '@chart-render/waveTiers';
 
 const point: WavePoint = {
   latitude: 48.29,

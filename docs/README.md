@@ -10,6 +10,7 @@ map, the REST route table and a quick start. Everything with more detail lives h
 | [deployment.md](deployment.md) | Docker, the CARTO and Google keys, Litestream, Google Cloud Run, the self-hosted Open-Meteo fallback |
 | [development.md](development.md) | Local backend and frontend, the test suites, the CI checks, versioning and the AI coding rules |
 | [weather-core.md](weather-core.md) | The shared weather package: its `Profile` seam, layout, parity gate and how wind-map consumes it |
+| [chart-render.md](chart-render.md) | The shared chart maths: the barb, colour-scale and tier modules, and how both apps consume them |
 | [operations.md](operations.md) | Running the deployed service: health and readiness checks, logs, monitoring, alerts |
 | [product-requirements.md](product-requirements.md) | The requirements record: every capability with the ticket that added it and how it is built |
 

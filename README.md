@@ -45,6 +45,7 @@ wind-map/
 ├── rules.json                   # Pinned upstream tag, stack, parameters, targets and overrides
 ├── .kiro/steering/              # the generated Kiro copy of the rules
 ├── packages/weather-core/       # Shared weather layer (SCRUM-692): transport, providers, policy, cache
+├── packages/chart-render/       # Shared chart maths (SCRUM-697): barbs, colour scale, current and wave tiers
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI application, /api/health, /api/ready, /api/config & static server

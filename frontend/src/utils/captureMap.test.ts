@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildWindColorScale, COLOR_STOPS } from './windColorScale';
+import { buildWindColorScale, COLOR_STOPS } from '@chart-render/windColorScale';
 import { captureMapCanvas, saveMapImage } from './captureMap';
 import { collectTiles, DARK_TILE_FILTER, drawTiles, includeInCapture, pendingTiles, waitForTiles } from './captureDom';
 import {

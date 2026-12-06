@@ -50,7 +50,7 @@ vi.mock('./api/client', () => ({
 import { captureMapCanvas, saveMapImage } from './utils/captureMap';
 import { saveMapPdf } from './utils/pdfExport';
 import { saveRangeImages, saveRangePdf } from './utils/rangeOutput';
-import { buildWindColorScale } from './utils/windColorScale';
+import { buildWindColorScale } from '@chart-render/windColorScale';
 import * as api from './api/client';
 
 

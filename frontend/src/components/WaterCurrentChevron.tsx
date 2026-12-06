@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import type { CurrentPoint, WindSpeedUnit } from '../types';
-import { CURRENT_SOURCE, CURRENT_TIER_OUTLINE, currentTier } from '../utils/currentTiers';
+import { CURRENT_SOURCE, CURRENT_TIER_OUTLINE, currentTier } from '@chart-render/currentTiers';
 import { degreesToCardinal, formatKnotsInUnit } from '../utils/units';
 import { escapeHtml } from '../utils/html';
 

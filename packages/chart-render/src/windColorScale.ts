@@ -4,7 +4,7 @@
  * Stops were sampled from the reference legend attached to SCRUM-121; between stops the
  * blend is linear (blue to green passes through teal at 7.5 kt, as the legend does).
  */
-import type { WindSpeedUnit } from '../types';
+import type { WindSpeedUnit } from './units';
 import { knotsToUnit, SPEED_UNIT_LABEL } from './units';
 
 export interface WindColorStop {
