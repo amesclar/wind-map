@@ -15,6 +15,8 @@ repository:
     JIRA_CLOUD_ID          the gateway id, when it is known and the lookup is not wanted
     JIRA_FEEDBACK_PROJECT  the default project for `create` (required unless --project is given)
     JIRA_ESTIMATE_FIELD    the custom field `--points` writes, e.g. customfield_12345
+    JIRA_SYSTEM_FIELD      the custom field `--system` writes, e.g. customfield_10037
+    JIRA_SYSTEM_VALUE      the default System value for `create`, when one is wanted
     FREEBUFF_JIRA_KEY      the token by default, or the variable named with `--key-variable`
                            (SCRUM-313, for example `KIRO_JIRA_KEY`), so two bots write as two
                            different accounts
@@ -40,6 +42,8 @@ BASE_URL_VARIABLE = "JIRA_BASE_URL"
 CLOUD_ID_VARIABLE = "JIRA_CLOUD_ID"
 PROJECT_VARIABLE = "JIRA_FEEDBACK_PROJECT"
 ESTIMATE_VARIABLE = "JIRA_ESTIMATE_FIELD"
+SYSTEM_FIELD_VARIABLE = "JIRA_SYSTEM_FIELD"
+SYSTEM_VALUE_VARIABLE = "JIRA_SYSTEM_VALUE"
 GATEWAY = "https://api.atlassian.com/ex/jira"
 TIMEOUT_SECONDS = 10.0
 # The app gives its own feedback upload a minute (SCRUM-219); a screenshot needs the same room.
@@ -96,6 +100,7 @@ class JiraAgent:
         cloud: str | None = None,
         transport: httpx.BaseTransport | None = None,
         key_variable: str = DEFAULT_KEY_VARIABLE,
+        system_field: str | None = None,
     ):
         self.key_variable = key_variable
         self._token = (token if token is not None else os.getenv(key_variable, "")).strip()
@@ -107,6 +112,8 @@ class JiraAgent:
         self.base_url = resolved.rstrip("/")
         self._cloud = cloud if cloud is not None else (os.getenv(CLOUD_ID_VARIABLE, "").strip() or None)
         self._transport = transport
+        field = system_field if system_field is not None else os.getenv(SYSTEM_FIELD_VARIABLE, "")
+        self.system_field = field.strip() or None
 
     def _gateway(self) -> str:
         if self._cloud is None:
@@ -135,6 +142,51 @@ class JiraAgent:
         """Return the account the token belongs to, so attribution can be checked."""
         return self._send("GET", "/rest/api/2/myself")
 
+    def system_options(self, project: str, issue_type: str) -> dict[str, str]:
+        """Return the System options the create screen offers, name to id.
+
+        The ids differ per site, and Jira issues a new one when an option is deleted and re-created, so
+        they are read from the create metadata rather than stored here (SCRUM-705). The field endpoints
+        answer 401 for the scoped service-account token this script exists to use, which is why the
+        option list comes from the create metadata instead.
+        """
+        if not self.system_field:
+            raise AgentError(f"{SYSTEM_FIELD_VARIABLE} is not set, so --system has nowhere to go")
+        types = self._send("GET", f"/rest/api/2/issue/createmeta/{project}/issuetypes?maxResults=100")
+        type_id = ""
+        for candidate in types.get("values") or []:
+            name = str(candidate.get("name") or "").strip()
+            identifier = str(candidate.get("id") or "").strip()
+            if identifier and (name.casefold() == issue_type.strip().casefold() or identifier == issue_type.strip()):
+                type_id = identifier
+                break
+        if not type_id:
+            raise AgentError(f"no issue type named {issue_type!r} in {project}")
+        meta = self._send("GET", f"/rest/api/2/issue/createmeta/{project}/issuetypes/{type_id}?maxResults=100")
+        for field in meta.get("fields") or []:
+            if str(field.get("fieldId") or "") != self.system_field:
+                continue
+            options: dict[str, str] = {}
+            for item in field.get("allowedValues") or []:
+                name = str(item.get("value") or "").strip()
+                identifier = str(item.get("id") or "").strip()
+                if name and identifier:
+                    options.setdefault(name, identifier)
+            if options:
+                return options
+            break
+        raise AgentError(f"{self.system_field} is not offered for {issue_type} in {project}")
+
+    def system_option(self, value: str, project: str, issue_type: str) -> str:
+        """Return the id of the System option named `value`, refusing one the screen does not offer."""
+        wanted = value.strip()
+        options = self.system_options(project, issue_type)
+        for name, identifier in options.items():
+            if name.casefold() == wanted.casefold():
+                return identifier
+        available = ", ".join(sorted(options))
+        raise AgentError(f"no System value {wanted!r}; available: {available}")
+
     def create(
         self,
         project: str,
@@ -144,6 +196,7 @@ class JiraAgent:
         points: int | None = None,
         labels: list[str] | None = None,
         parent: str | None = None,
+        system: str | None = None,
     ) -> dict[str, str]:
         """File one issue as the agent account and return `{key, url}`."""
         if not project.strip():
@@ -164,6 +217,11 @@ class JiraAgent:
             fields["labels"] = labels
         if parent:
             fields["parent"] = {"key": parent}
+        if system:
+            field = self.system_field
+            if not field:
+                raise AgentError(f"{SYSTEM_FIELD_VARIABLE} is not set, so --system has nowhere to go")
+            fields[field] = {"id": self.system_option(system, project.strip(), issue_type)}
         return _issue(self._send("POST", "/rest/api/2/issue", {"fields": fields}, ok=(201,)), self.base_url)
 
     def comment(self, key: str, body: str) -> dict[str, str]:
@@ -322,6 +380,11 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--points", type=int)
     create.add_argument("--label", action="append", default=[])
     create.add_argument("--parent", help="Epic key, when the issue is a child.")
+    create.add_argument(
+        "--system",
+        default=os.getenv(SYSTEM_VALUE_VARIABLE, ""),
+        help=f"System value this ticket belongs to (default: ${SYSTEM_VALUE_VARIABLE}).",
+    )
     _text_options(create, "description", "Issue description, as plain text.")
 
     comment = commands.add_parser("comment", parents=[common], help="Add a comment.")
@@ -369,6 +432,7 @@ def main(argv: list[str]) -> int:
                 points=args.points,
                 labels=args.label,
                 parent=args.parent,
+                system=args.system,
             )
             print(f"{result['key']} {result['url']}")
         elif args.command == "comment":
