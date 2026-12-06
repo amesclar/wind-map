@@ -2,7 +2,7 @@ import L from 'leaflet';
 import type { UnitSystem, WavePoint, WaveSeriesPoint } from '../types';
 import { degreesToCardinal } from '../utils/units';
 import { escapeHtml } from '../utils/html';
-import { WAVE_SOURCE, WAVE_TIER_OUTLINE, formatWaveHeight, waveTier } from '../utils/waveTiers';
+import { WAVE_SOURCE, WAVE_TIER_OUTLINE, formatWaveHeight, waveTier } from '@chart-render/waveTiers';
 
 const ARROW_VIEWBOX = 40;
 const CENTRE = ARROW_VIEWBOX / 2;

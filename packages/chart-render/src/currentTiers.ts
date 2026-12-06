@@ -6,7 +6,7 @@
  * value directly. Wind barbs show where the wind comes *from*, which is why they need the
  * opposite convention.
  */
-import type { WindSpeedUnit } from '../types';
+import type { WindSpeedUnit } from './units';
 import { knotsToUnit } from './units';
 
 export type CurrentTierId = 'light' | 'moderate' | 'strong' | 'extreme';

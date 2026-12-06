@@ -4,8 +4,8 @@
  * layout does not depend on the on-screen chrome.
  */
 import type { BarbLegendEntry, ExportHeader, TemperatureBand } from './mapExport';
-import { barbFeatures } from './windBarb';
-import type { WindColorScale } from './windColorScale';
+import { barbFeatures } from '@chart-render/windBarb';
+import type { WindColorScale } from '@chart-render/windColorScale';
 
 export interface CaptureContent {
   fileName: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CURRENT_TIERS, CURRENT_TIER_OUTLINE, currentTier, tierRangeLabel } from './currentTiers';
-import { blendWindColor } from './windColorScale';
+import { CURRENT_TIERS, CURRENT_TIER_OUTLINE, currentTier, tierRangeLabel } from '@chart-render/currentTiers';
+import { blendWindColor } from '@chart-render/windColorScale';
 import { WIND_COLOR_OPACITY, WIND_COLOR_OPACITY_ON_CHART } from '../components/WindColorOverlay';
 
 type Rgb = [number, number, number];

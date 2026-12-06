@@ -8,6 +8,9 @@
 
     /* Bundler mode */
     "moduleResolution": "bundler",
+    // The chart maths shared with the race planner (SCRUM-697); vite.config.ts resolves it too.
+    "baseUrl": ".",
+    "paths": { "@chart-render/*": ["../packages/chart-render/src/*"] },
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,

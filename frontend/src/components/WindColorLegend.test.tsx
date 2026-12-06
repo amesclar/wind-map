@@ -8,7 +8,7 @@ import {
   WindColorLegend,
 } from './WindColorLegend';
 import { WIND_COLOR_PANE_Z_INDEX } from './WindColorOverlay';
-import { MAX_WIND_KNOTS } from '../utils/windColorScale';
+import { MAX_WIND_KNOTS } from '@chart-render/windColorScale';
 import { knotsToUnit } from '../utils/units';
 
 const setWidth = (width: number) => {

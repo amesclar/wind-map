@@ -1,0 +1,8 @@
+{
+  "name": "@amesclar/chart-render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure chart maths shared by wind-map and the race planner (SCRUM-697): wind barbs, the wind colour scale, current and wave tiers.",
+  "files": ["src"]
+}

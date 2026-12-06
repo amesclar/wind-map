@@ -5,7 +5,7 @@
  * direction it serves is where the waves come **from** (meteorological, like wind), so the arrow
  * adds 180° to point where they travel.
  */
-import type { UnitSystem } from '../types';
+import type { UnitSystem } from './units';
 
 export type WaveTierId = 'calm' | 'moderate' | 'rough' | 'high';
 

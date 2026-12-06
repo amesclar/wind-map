@@ -5,7 +5,7 @@ import {
   CURRENT_CHEVRON_SIZE,
   generateCurrentChevronSvg,
 } from './WaterCurrentChevron';
-import { CURRENT_TIER_OUTLINE } from '../utils/currentTiers';
+import { CURRENT_TIER_OUTLINE } from '@chart-render/currentTiers';
 
 const parse = (html: string) => {
   const div = document.createElement('div');

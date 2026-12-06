@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { GridWindPoint } from '../types';
-import { buildWindGrid, interpolateWindSpeed, windSpeedToColor } from '../utils/windColorScale';
+import { buildWindGrid, interpolateWindSpeed, windSpeedToColor } from '@chart-render/windColorScale';
 
 /** Dedicated pane above the tiles but below the barbs, labels and popups. */
 export const WIND_COLOR_PANE = 'windColorPane';

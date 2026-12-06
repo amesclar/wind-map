@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { UnitSystem, WindSpeedUnit } from '../types';
 import { SPEED_UNIT_LABEL } from '../utils/units';
-import { CURRENT_TIERS, tierRangeLabel } from '../utils/currentTiers';
-import { WAVE_TIERS, waveRangeLabel } from '../utils/waveTiers';
+import { CURRENT_TIERS, tierRangeLabel } from '@chart-render/currentTiers';
+import { WAVE_TIERS, waveRangeLabel } from '@chart-render/waveTiers';
 import { generateWindBarbSvg } from './WindBarb';
 import { generateCurrentChevronSvg } from './WaterCurrentChevron';
 import { generateWaveKeySvg } from './WaveArrow';

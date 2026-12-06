@@ -9,8 +9,8 @@ import {
   MAP_KEY_WIND_KNOTS,
   MapLegend,
 } from './MapLegend';
-import { CURRENT_TIERS } from '../utils/currentTiers';
-import { WAVE_TIERS } from '../utils/waveTiers';
+import { CURRENT_TIERS } from '@chart-render/currentTiers';
+import { WAVE_TIERS } from '@chart-render/waveTiers';
 
 vi.mock('leaflet', () => import('../test/leafletMock'));
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { barbFeatures } from '../utils/windBarb';
+import { barbFeatures } from '@chart-render/windBarb';
 
 /**
  * Returns temperature color code based on Fahrenheit temperature.

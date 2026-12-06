@@ -8,8 +8,8 @@ import {
   MAX_WIND_KNOTS,
   windColorCssGradient,
   windSpeedToColor,
-} from './windColorScale';
-import { knotsToUnit, SPEED_UNIT_LABEL } from './units';
+} from '@chart-render/windColorScale';
+import { knotsToUnit, SPEED_UNIT_LABEL } from '@chart-render/units';
 
 const rgb = (speed: number) => windSpeedToColor(speed).slice(0, 3);
 
