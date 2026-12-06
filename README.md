@@ -34,6 +34,8 @@ wind-map/
 ├── VERSION                      # Release version, shown in the navbar and /api/health
 ├── docs/screenshot.png          # Screenshot shown above
 ├── release-notes/               # One notes file per release (x-x-x.md)
+├── feedback/                    # The feedback tool copied at feedback-v0.1.0 (api/), pinned in tools.lock
+├── tools.lock                   # Every copied tool: repo, tag, path and sha256; tools-pin.yml refetches them
 ├── scripts/                     # rebuild-container.sh (local container), rules.py (renders the generated
 │                                # generated AI rule files), jira_agent.py (agent Jira writes),
 │                                # gcp-provision.sh, open-meteo-fallback.sh & open-meteo-fallback-startup.sh
@@ -52,11 +54,12 @@ wind-map/
 │   │   ├── locations_repo.py    # Data access for saved locations
 │   │   ├── dependencies.py      # Shared query params (model validation, timezone)
 │   │   ├── net.py               # The real client address behind the Cloud Run proxy
+│   │   ├── feedback_settings.py # The copied feedback tool's settings, from this app's config (SCRUM-652)
 │   │   ├── units.py             # Unit conversions & cache-key rounding
 │   │   ├── models.py            # Pydantic data schemas
 │   │   ├── data/                # land_mask_1km.bin.z, the bundled GLOBE land mask
 │   │   ├── routers/             # API endpoints (locations, weather, grid, quota, currents, waves, tides,
-│   │   │                        # geocode, feedback, map) plus errors.py, the shared failure helpers
+│   │   │                        # geocode, map) plus errors.py, the shared failure helpers
 │   │   └── services/            # open_meteo.py (shared HTTP client, retries, quota reset),
 │   │                            # weather_service.py (cache → fetch → parse → store), forecast_parser.py
 │   │                            # (pure parsing), forecast_cache.py (saved-location, point & grid-day
@@ -68,8 +71,7 @@ wind-map/
 │   │                            # model_availability.py (run times, horizons, published runs),
 │   │                            # time_window.py (forecast-hour validation), open_meteo_usage.py (spent
 │   │                            # calls), rate_limit.py (per-client limits on the upstream routes),
-│   │                            # jira_service.py, feedback_limiter.py & feedback_attachments.py
-│   │                            # (in-app feedback), google_maps.py (Map Tiles sessions),
+│   │                            # google_maps.py (Map Tiles sessions),
 │   │                            # readiness.py (/api/ready: database, land mask, replica, quota)
 │   └── tests/                   # Backend pytest suite (conftest.py fixtures, factories.py builders)
 └── frontend/
@@ -84,7 +86,6 @@ wind-map/
     │   │                        # MapSettingsModal and its sections (MapSettingsBaseMap, MapSettingsCartoKey,
     │   │                        # MapSettingsLayers, mapSettingsSchema, mapSettingsControls,
     │   │                        # mapSettingsTheme), AppDialogs (the five dialogs App opens), PreferencesModal,
-    │   │                        # FeedbackModal with FeedbackAttachments (the drop zone),
     │   │                        # QuotaWarningDialog, OfflineNotice (the offline bar, SCRUM-522),
     │   │                        # mapTiles.ts (the base-map table), mapChartSources.ts (NOAA, CHS and Seamap),
     │   │                        # mapOverlays.ts (seamarks and NONNA depth), mapGoogle.ts (the satellite
@@ -96,10 +97,7 @@ wind-map/
     │   │                        # guard, abort, silent failure), useWaveGrid.ts, useMapExport.ts (capture &
     │   │                        # ranges), useBaseLayers.ts (bases, chart, seamarks & depth), useDataRefresh.ts,
     │   │                        # useModelAvailability.ts, useSlowLink.ts (Save-Data and 2G, SCRUM-520),
-    │   │                        # useFeedbackAttachments.ts (the feedback drop zone),
-    │   │                        # useBodyScrollLock.ts (pins the page while a dialog is open),
     │   │                        # useVisualViewport.ts (the shell fills the visible window, SCRUM-393),
-    │   │                        # useVisibleHeight.ts (the feedback panel reads the keyboard's height, SCRUM-533),
     │   │                        # useWindowScrollPin.ts (holds the page at the top around the dialog, SCRUM-404),
     │   │                        # useLocalStorageState.ts, useLatest.ts, useOnline.ts (the browser's
     │   │                        # online state, SCRUM-522)
@@ -113,8 +111,11 @@ wind-map/
     │   │                        # windColorScale.ts (shared gradient stops), windBarb.ts (feather maths),
     │   │                        # currentTiers.ts & waveTiers.ts (tier tables behind glyphs and legends),
     │   │                        # tideBlock.ts, popupPlacement.ts, refreshHint.ts, preloadReload.ts,
-    │   │                        # screenshotPaste.ts, feedbackAttachments.ts, clientInfo.ts, html.ts,
+    │   │                        # clientInfo.ts (the layout line a feedback ticket carries), html.ts,
     │   │                        # geolocation.ts (startup position with its timeout)
+    │   ├── vendor/              # The two shared tools, copied verbatim at their tags and pinned in tools.lock
+    │   │                        # (SCRUM-652): copyable_version/ (the version badge and its report) and
+    │   │                        # feedback/ (the dialog, its endpoint client and the attachment rules)
     │   ├── test/                # Shared Leaflet mock, fixtures, test setup, msw/ (the API handlers)
     │   ├── assets/              # icon artwork
     │   ├── constants.ts         # Defaults, timezone list, storage keys
@@ -153,6 +154,7 @@ wind-map/
 | `GET`    | `/api/tides/point`    | Get sea level at a point for the selected hour, with the nearest high and low |
 | `GET`    | `/api/geocode?q=...`  | Autocomplete search for cities & coordinates         |
 | `GET`    | `/api/map/google-session` | Get a Google Map Tiles session token and tile URL (needs `GCP_MAP_KEY`; 503 without it) |
+| `GET`    | `/api/feedback`       | Whether this deployment can file feedback, and which variables are missing when it cannot |
 | `POST`   | `/api/feedback`       | File in-app feedback as a Jira issue, with up to 3 attachments (needs the Jira variables below; 503 otherwise) |
 | `GET`    | `/docs`               | Interactive Swagger / OpenAPI documentation          |
 
