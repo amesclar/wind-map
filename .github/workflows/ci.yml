@@ -43,6 +43,29 @@ jobs:
       - name: Audit development dependencies (SCRUM-419)
         run: pip-audit -r requirements-dev.txt
 
+  weather-core:
+    name: weather-core (${{ matrix.python-version }})
+    # The shared package runs on the interpreter wind-map's image uses (3.15) and on the older one
+    # an application may still be pinned to (3.12). SCRUM-692 requirement 1.3.
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.15"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install the package and its test tools
+        run: pip install "./packages/weather-core[test]" ruff==0.17.6
+      - name: Lint (ruff)
+        run: ruff check packages/weather-core
+      - name: Check formatting (ruff format)
+        run: ruff format --check packages/weather-core
+      - name: Tests
+        run: pytest packages/weather-core/tests
+
   frontend:
     name: Frontend (eslint, tsc, vitest, coverage, npm audit)
     runs-on: ubuntu-latest
@@ -95,6 +118,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install backend dependencies
         run: pip install -r requirements.txt
+      - name: Install the shared weather layer
+        run: pip install ./packages/weather-core
       - name: Install frontend dependencies
         run: npm ci
         working-directory: frontend

@@ -1,0 +1,38 @@
+[
+  {
+    "latitude": 48.0,
+    "longitude": -122.0,
+    "wind_speed_knots": 12.5,
+    "wind_gust_knots": 19.5,
+    "wind_direction_deg": 235.0,
+    "temperature_f": 51.8,
+    "time": null
+  },
+  {
+    "latitude": 48.0,
+    "longitude": -120.0,
+    "wind_speed_knots": 12.5,
+    "wind_gust_knots": 19.5,
+    "wind_direction_deg": 235.0,
+    "temperature_f": 51.8,
+    "time": null
+  },
+  {
+    "latitude": 50.0,
+    "longitude": -122.0,
+    "wind_speed_knots": 12.5,
+    "wind_gust_knots": 19.5,
+    "wind_direction_deg": 235.0,
+    "temperature_f": 51.8,
+    "time": null
+  },
+  {
+    "latitude": 50.0,
+    "longitude": -120.0,
+    "wind_speed_knots": 12.5,
+    "wind_gust_knots": 19.5,
+    "wind_direction_deg": 235.0,
+    "temperature_f": 51.8,
+    "time": null
+  }
+]

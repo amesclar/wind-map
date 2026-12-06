@@ -6,6 +6,7 @@ re-exports every name so `from backend.app.config import MODEL_METADATA` keeps w
 """
 
 from backend.app.open_meteo_config import MODEL_AVAILABILITY_URL  # noqa: F401 - re-exported
+from weather_core.policy.models import ModelCatalogue, ModelMetadata
 
 # Models served by a provider other than Open-Meteo. The wind grid asks Open-Meteo for its
 # default instead of sending an id Open-Meteo does not know (SCRUM-106).
@@ -92,15 +93,30 @@ MODEL_AVAILABILITY_TIMEOUT_SECONDS = 3.0  # a freshness hint must never delay an
 MODEL_AVAILABILITY_CACHE_SECONDS = 600  # ten minutes, failures included
 
 
+# The type and the horizon maths are shared with the race planner (SCRUM-692); the table above is
+# wind-map's content and populates the catalogue here.
+CATALOGUE = ModelCatalogue(
+    {
+        model: ModelMetadata(
+            update_hours=int(meta["update_hours"]),  # type: ignore[call-overload]
+            update_cycles_utc=tuple(int(cycle) for cycle in meta["update_cycles_utc"]),  # type: ignore[union-attr]
+            horizon_hours=int(meta["horizon_hours"]),  # type: ignore[call-overload]
+        )
+        for model, meta in MODEL_METADATA.items()
+    },
+    default_model=DEFAULT_MODEL,
+)
+
+
 def model_metadata(model: str) -> dict[str, object]:
     """Metadata for `model`; unknown ids fall back to the default model's entry."""
     return MODEL_METADATA.get(model, MODEL_METADATA[DEFAULT_MODEL])
 
 
 def model_horizon_hours(model: str) -> int:
-    return int(model_metadata(model)["horizon_hours"])
+    return CATALOGUE.horizon_hours(model)
 
 
 def model_horizon_days(model: str) -> int:
     """Whole days needed to cover the model's horizon (Open-Meteo caps a request at 16)."""
-    return min(16, -(-model_horizon_hours(model) // 24))
+    return CATALOGUE.horizon_days(model)

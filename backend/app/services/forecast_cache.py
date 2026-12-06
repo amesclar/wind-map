@@ -1,45 +1,33 @@
-"""Forecast caches (SCRUM-92). One small class per cache table, both with get/put, so
-the forecast service has no table-specific branching.
+"""Forecast caches (SCRUM-92), now built on weather-core's cache layer (SCRUM-692).
 
-Keys include the timezone: hourly times are returned in the requested timezone, so a
-forecast cached for one timezone must not be served for another.
+One small class per cache table, both with get/put, so the forecast service has no table-specific
+branching. The protocol, the staleness rule and the SQLite implementation are shared; wind-map
+supplies the file, the tables and the columns, so the rows are exactly what they were.
+
+Keys include the timezone: hourly times are returned in the requested timezone, so a forecast
+cached for one timezone must not be served for another.
 """
 
-import json
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 from backend.app.config import CACHE_TTL_SECONDS
 from backend.app.database import db_connection
 from backend.app.units import coord_key
+from weather_core.cache.protocol import CachedForecast, ForecastCache, is_stale  # noqa: F401 - re-exported
+from weather_core.cache.sqlite import SqlitePayloadCache, TableSpec
 
-
-@dataclass(frozen=True)
-class CachedForecast:
-    payload: dict[str, Any]
-    cached_at: float
-
-
-class ForecastCache(Protocol):
-    def get(self, now: float) -> CachedForecast | None: ...
-
-    def put(self, payload: dict[str, Any], now: float) -> None: ...
-
-
-def is_stale(cached_at: float, run_clock: float | None) -> bool:
-    """True when a cached row predates the newest run the source has published (SCRUM-113).
-
-    An unknown clock (a model with no metadata file, or a metadata outage) is never stale: a
-    refresh is then served from cache exactly as it was before this gate existed, rather than
-    spending calls the server cannot justify.
-    """
-    return run_clock is not None and cached_at < run_clock
-
-
-def _fresh(row, now: float) -> CachedForecast | None:
-    if row and row["expires_at"] > now:
-        return CachedForecast(payload=json.loads(row["payload_json"]), cached_at=row["cached_at"])
-    return None
+# wind-map's own tables and columns: the package writes them, it does not define them.
+_WEATHER_SPEC = TableSpec(
+    "weather_cache",
+    ("location_id", "model", "timezone", "hour"),
+    ttl_seconds=CACHE_TTL_SECONDS,
+)
+_POINT_SPEC = TableSpec(
+    "point_weather_cache",
+    ("lat_key", "lon_key", "model", "timezone", "hour"),
+    ttl_seconds=CACHE_TTL_SECONDS,
+)
 
 
 @dataclass(frozen=True)
@@ -51,37 +39,23 @@ class SavedLocationCache:
     timezone: str
     hour: str = "current"
 
+    def _cache(self) -> SqlitePayloadCache:
+        return SqlitePayloadCache(
+            db_connection,
+            _WEATHER_SPEC,
+            {
+                "location_id": self.location_id,
+                "model": self.model,
+                "timezone": self.timezone,
+                "hour": self.hour,
+            },
+        )
+
     def get(self, now: float) -> CachedForecast | None:
-        with db_connection() as conn:
-            row = conn.execute(
-                "SELECT payload_json, cached_at, expires_at FROM weather_cache "
-                "WHERE location_id = ? AND model = ? AND timezone = ? AND hour = ?;",
-                (self.location_id, self.model, self.timezone, self.hour),
-            ).fetchone()
-        return _fresh(row, now)
+        return self._cache().get(now)
 
     def put(self, payload: dict[str, Any], now: float) -> None:
-        with db_connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO weather_cache
-                    (location_id, model, timezone, hour, cached_at, expires_at, payload_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(location_id, model, timezone, hour) DO UPDATE SET
-                    cached_at=excluded.cached_at,
-                    expires_at=excluded.expires_at,
-                    payload_json=excluded.payload_json;
-                """,
-                (
-                    self.location_id,
-                    self.model,
-                    self.timezone,
-                    self.hour,
-                    now,
-                    now + CACHE_TTL_SECONDS,
-                    json.dumps(payload),
-                ),
-            )
+        self._cache().put(payload, now)
 
 
 @dataclass(frozen=True)
@@ -89,7 +63,8 @@ class NwsGridCache:
     """nws_grid_cache, keyed by rounded coordinates (SCRUM-106).
 
     The grid a coordinate maps to does not move, so rows carry no expiry: a point is looked up
-    through `/points` once, then every forecast request for it skips that call.
+    through `/points` once, then every forecast request for it skips that call. This mapping is
+    wind-map's own long-lived data, not a forecast payload, so it stays here.
     """
 
     latitude: float
@@ -138,26 +113,22 @@ class PointCache:
     def key(self) -> tuple:
         return (*coord_key(self.latitude, self.longitude), self.model, self.timezone, self.hour)
 
+    def _cache(self) -> SqlitePayloadCache:
+        lat_key, lon_key, *_ = self.key
+        return SqlitePayloadCache(
+            db_connection,
+            _POINT_SPEC,
+            {
+                "lat_key": lat_key,
+                "lon_key": lon_key,
+                "model": self.model,
+                "timezone": self.timezone,
+                "hour": self.hour,
+            },
+        )
+
     def get(self, now: float) -> CachedForecast | None:
-        with db_connection() as conn:
-            row = conn.execute(
-                "SELECT payload_json, cached_at, expires_at FROM point_weather_cache "
-                "WHERE lat_key = ? AND lon_key = ? AND model = ? AND timezone = ? AND hour = ?;",
-                self.key,
-            ).fetchone()
-        return _fresh(row, now)
+        return self._cache().get(now)
 
     def put(self, payload: dict[str, Any], now: float) -> None:
-        with db_connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO point_weather_cache
-                    (lat_key, lon_key, model, timezone, hour, cached_at, expires_at, payload_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(lat_key, lon_key, model, timezone, hour) DO UPDATE SET
-                    cached_at=excluded.cached_at,
-                    expires_at=excluded.expires_at,
-                    payload_json=excluded.payload_json;
-                """,
-                (*self.key, now, now + CACHE_TTL_SECONDS, json.dumps(payload)),
-            )
+        self._cache().put(payload, now)

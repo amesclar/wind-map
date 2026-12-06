@@ -1,16 +1,16 @@
-"""Validation of a requested forecast hour (SCRUM-115).
+"""Validation of a requested forecast hour (SCRUM-115), now shared through weather-core (SCRUM-692).
 
-One place decides what `time` values the API accepts, so the grid, the saved-location forecasts
-and the point forecast cannot disagree: an hour-aligned UTC instant from the current hour to the
-selected model's horizon.
+The rule and its messages live in `weather_core.policy.window`; this module is the FastAPI adapter
+that turns a `TimeWindowError` into the 422 with today's exact detail strings. `datetime` stays a
+module global because a test freezes it here.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
 from backend.app.config import CURRENT_HORIZON_HOURS, WAVES_HORIZON_HOURS, model_horizon_hours
-from backend.app.services.model_info import floor_hour
+from weather_core.policy.window import TimeWindowError, hour_key, validate_hour  # noqa: F401 - re-exported
 
 
 def _validate_hour(
@@ -20,29 +20,15 @@ def _validate_hour(
     now: datetime | None = None,
 ) -> datetime | None:
     """Shared rule: an hour-aligned UTC instant from the current hour to `horizon_hours`."""
-    if at is None:
-        return None
-    if at.tzinfo is None:
-        raise HTTPException(
-            status_code=422,
-            detail="time must include a timezone offset, e.g. 2026-11-25T12:00:00Z",
+    try:
+        return validate_hour(
+            at,
+            horizon_hours=horizon_hours,
+            horizon_label=horizon_label,
+            now=now or datetime.now(UTC),
         )
-    utc = at.astimezone(UTC)
-    if utc.minute or utc.second or utc.microsecond:
-        raise HTTPException(status_code=422, detail="time must be hour-aligned")
-
-    current_hour = floor_hour(now or datetime.now(UTC))
-    if utc < current_hour:
-        raise HTTPException(
-            status_code=422,
-            detail="time is in the past; the forecast window starts at the current hour",
-        )
-    if utc > current_hour + timedelta(hours=horizon_hours):
-        raise HTTPException(
-            status_code=422,
-            detail=f"time is beyond the {horizon_label} of {horizon_hours} hours",
-        )
-    return utc
+    except TimeWindowError as exc:
+        raise HTTPException(status_code=422, detail=exc.message) from exc
 
 
 def validate_forecast_time(
@@ -68,8 +54,3 @@ def validate_wave_time(
 ) -> datetime | None:
     """Waves have their own 10-day horizon, independent of the selected weather model (SCRUM-233)."""
     return _validate_hour(at, WAVES_HORIZON_HOURS, "ocean wave horizon", now)
-
-
-def hour_key(at: datetime | None) -> str:
-    """Cache key for an hour: 'current' for live values, else the UTC hour."""
-    return "current" if at is None else at.astimezone(UTC).strftime("%Y-%m-%dT%H:00")

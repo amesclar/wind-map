@@ -44,6 +44,7 @@ wind-map/
 ├── .rules/                      # AI coding rules: vendored core, stack profile, group and local layers
 ├── rules.json                   # Pinned upstream tag, stack, parameters, targets and overrides
 ├── .kiro/steering/              # the generated Kiro copy of the rules
+├── packages/weather-core/       # Shared weather layer (SCRUM-692): transport, providers, policy, cache
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI application, /api/health, /api/ready, /api/config & static server

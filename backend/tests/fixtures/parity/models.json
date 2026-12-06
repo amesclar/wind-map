@@ -1,0 +1,154 @@
+[
+  {
+    "id": "best_match",
+    "name": "Open-Meteo (Best Match)",
+    "update_hours": 1,
+    "update_cycles_utc": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ],
+    "horizon_hours": 168,
+    "last_run_utc": "2026-12-01T12:00:00Z",
+    "next_run_utc": "2026-12-01T13:00:00Z"
+  },
+  {
+    "id": "ecmwf_ifs",
+    "name": "ECMWF IFS HRES 9 km",
+    "update_hours": 6,
+    "update_cycles_utc": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "horizon_hours": 360,
+    "last_run_utc": "2026-12-01T12:00:00Z",
+    "next_run_utc": "2026-12-01T18:00:00Z"
+  },
+  {
+    "id": "ecmwf_aifs025_single",
+    "name": "ECMWF AIFS (AI)",
+    "update_hours": 6,
+    "update_cycles_utc": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "horizon_hours": 360,
+    "last_run_utc": "2026-12-01T12:00:00Z",
+    "next_run_utc": "2026-12-01T18:00:00Z"
+  },
+  {
+    "id": "gfs_seamless",
+    "name": "NOAA GFS Seamless",
+    "update_hours": 6,
+    "update_cycles_utc": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "horizon_hours": 384,
+    "last_run_utc": "2026-12-01T12:00:00Z",
+    "next_run_utc": "2026-12-01T18:00:00Z"
+  },
+  {
+    "id": "ncep_rrfs_north_america",
+    "name": "RRFS (North America)",
+    "update_hours": 6,
+    "update_cycles_utc": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "horizon_hours": 84,
+    "last_run_utc": "2026-12-01T12:00:00Z",
+    "next_run_utc": "2026-12-01T18:00:00Z"
+  },
+  {
+    "id": "gem_seamless",
+    "name": "CMC GEM Seamless",
+    "update_hours": 6,
+    "update_cycles_utc": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "horizon_hours": 240,
+    "last_run_utc": "2026-12-01T12:00:00Z",
+    "next_run_utc": "2026-12-01T18:00:00Z"
+  },
+  {
+    "id": "icon_seamless",
+    "name": "DWD ICON Seamless",
+    "update_hours": 6,
+    "update_cycles_utc": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "horizon_hours": 180,
+    "last_run_utc": "2026-12-01T12:00:00Z",
+    "next_run_utc": "2026-12-01T18:00:00Z"
+  },
+  {
+    "id": "nws_ndfd",
+    "name": "NOAA NWS NDFD",
+    "update_hours": 1,
+    "update_cycles_utc": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ],
+    "horizon_hours": 168,
+    "last_run_utc": "2026-12-01T12:00:00Z",
+    "next_run_utc": "2026-12-01T13:00:00Z"
+  }
+]

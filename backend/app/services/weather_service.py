@@ -22,6 +22,7 @@ from backend.app.config import (
     FORECAST_DAYS,
     NWS_MODEL,
     OPEN_METEO_FORECAST_URL,
+    PROVIDER_ONLY_MODELS,
     model_horizon_days,
 )
 from backend.app.models import (
@@ -37,7 +38,7 @@ from backend.app.services.forecast_cache import (
     SavedLocationCache,
     is_stale,
 )
-from backend.app.services.forecast_parser import FORECAST_VARIABLES, parse_forecast
+from backend.app.services.forecast_parser import parse_forecast, request_params
 from backend.app.services.model_availability import refresh_clock
 from backend.app.services.nws_parser import parse_nws_forecast
 from backend.app.services.time_window import hour_key
@@ -63,16 +64,16 @@ async def fetch_forecast(
     if model == NWS_MODEL:
         return await nws.fetch_gridpoints(latitude, longitude)
 
-    variables = ",".join(FORECAST_VARIABLES)
-    params = {
-        **open_meteo.forecast_params(model),
-        "latitude": latitude,
-        "longitude": longitude,
-        "hourly": variables,
-        "current": variables,
-        "timezone": timezone,
-        "forecast_days": days,
-    }
+    # The request is built by the shared layer, so the planner builds the same query (SCRUM-692).
+    params = request_params(
+        latitude,
+        longitude,
+        model,
+        timezone=timezone,
+        days=days,
+        default_model=DEFAULT_MODEL,
+        provider_only=PROVIDER_ONLY_MODELS,
+    )
     return await open_meteo.get_json(OPEN_METEO_FORECAST_URL, params, label="point")
 
 

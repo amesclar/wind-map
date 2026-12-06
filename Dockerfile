@@ -24,7 +24,10 @@ RUN npm run build
 # ==========================================
 FROM python:3.15-alpine AS python-deps
 COPY requirements.txt ./
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+# The shared weather package is installed from this tree (SCRUM-692), not from PyPI.
+COPY packages/weather-core /tmp/weather-core
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt \
+    && pip install --no-cache-dir --prefix=/install --no-deps /tmp/weather-core
 
 # ==========================================
 # Stage 3: Backend tests (SCRUM-152)
@@ -53,6 +56,10 @@ RUN pip install --no-cache-dir -r requirements-dev.txt
 # The suite reads the repository itself (VERSION, frontend/package.json, the rule sources and the
 # hooks), so this stage takes the whole context. .dockerignore keeps it small.
 COPY . .
+
+# The backend imports the shared weather package; install it from the copied tree (SCRUM-692).
+# --no-deps: requirements-dev.txt already pinned its only dependency, httpx.
+RUN pip install --no-cache-dir --no-deps ./packages/weather-core
 
 CMD ["pytest", "--cov"]
 
