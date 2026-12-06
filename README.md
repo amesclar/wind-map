@@ -48,6 +48,7 @@ wind-map/
 │   ├── app/
 │   │   ├── main.py              # FastAPI application, /api/health, /api/ready, /api/config & static server
 │   │   ├── config.py            # Settings and timeouts; re-exports the catalogue and the limits below
+│   │   ├── open_meteo_config.py # The configurable Open-Meteo bases and provider timeouts (SCRUM-264)
 │   │   ├── model_catalogue.py   # The selectable models, their horizons and publication clocks
 │   │   ├── limits.py            # Grid size, request chunking and the marine horizons
 │   │   ├── database.py          # All table definitions, versioned migrations (PRAGMA user_version) & seed

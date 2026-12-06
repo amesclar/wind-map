@@ -8,6 +8,17 @@ import os
 import re
 from pathlib import Path
 
+from backend.app.open_meteo_config import (  # noqa: F401 - re-exported for every existing import
+    MODEL_AVAILABILITY_URL,
+    OPEN_METEO_BASE_URL,
+    OPEN_METEO_ELEVATION_URL,
+    OPEN_METEO_FORECAST_URL,
+    OPEN_METEO_GEOCODING_URL,
+    OPEN_METEO_MARINE_BASE_URL,
+    OPEN_METEO_MARINE_URL,
+    timeout_seconds,
+)
+
 # Paths
 DATA_DIR = Path(os.getenv("DATA_DIR", "/app/data" if Path("/app/data").exists() else "./data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -84,14 +95,13 @@ DEFAULT_LOCATION = {
     "country": "United States",
 }
 
-# External API endpoints
-OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-OPEN_METEO_GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
-# Ocean currents live on their own host (SCRUM-96).
-OPEN_METEO_MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
-# Land/water test for current cells (SCRUM-238): the Marine land mask is coarser than the chart,
-# so a cell it calls sea can sit on a narrow island. Elevation puts the chevron back on water.
-OPEN_METEO_ELEVATION_URL = "https://api.open-meteo.com/v1/elevation"
+# External API endpoints. The Open-Meteo hosts are configuration (SCRUM-264): open_meteo_config
+# derives the forecast, elevation, marine and model-metadata URLs from OPEN_METEO_BASE_URL and
+# OPEN_METEO_MARINE_BASE_URL, and keeps geocoding on its own variable because the self-hosted image
+# has no geocoding API. With neither base set, every URL is today's.
+#
+# Land/water test for current cells (SCRUM-238): the Marine land mask is coarser than the chart, so
+# a cell it calls sea can sit on a narrow island. Elevation puts the chevron back on water.
 # A current cell whose centre is above this elevation is land, not water (SCRUM-238).
 LAND_ELEVATION_THRESHOLD_M = 0.5
 
@@ -122,12 +132,14 @@ def nws_user_agent_is_custom() -> bool:
 
 NWS_USER_AGENT = nws_user_agent()
 
-# Open-Meteo HTTP client (SCRUM-92: one place for timeouts and retries)
-OPEN_METEO_TIMEOUT_SECONDS = 15.0  # single-point forecast
-OPEN_METEO_GRID_TIMEOUT_SECONDS = 20.0  # batched grid request (up to 400 points)
-OPEN_METEO_MARINE_TIMEOUT_SECONDS = 20.0  # batched marine request (same grid size)
-OPEN_METEO_ELEVATION_TIMEOUT_SECONDS = 8.0  # batched elevation lookup for a grid's cells
-OPEN_METEO_GEOCODING_TIMEOUT_SECONDS = 5.0  # interactive search box
+# Open-Meteo HTTP client (SCRUM-92: one place for timeouts and retries). Each is a property of the
+# configured provider (SCRUM-264): a self-hosted instance answers in 30-80 ms warm but can need up
+# to 133 s cold, so the budget moves with the host. The defaults are the public API's, unchanged.
+OPEN_METEO_TIMEOUT_SECONDS = timeout_seconds("OPEN_METEO_TIMEOUT_SECONDS", 15.0)  # single point
+OPEN_METEO_GRID_TIMEOUT_SECONDS = timeout_seconds("OPEN_METEO_GRID_TIMEOUT_SECONDS", 20.0)  # grid
+OPEN_METEO_MARINE_TIMEOUT_SECONDS = timeout_seconds("OPEN_METEO_MARINE_TIMEOUT_SECONDS", 20.0)
+OPEN_METEO_ELEVATION_TIMEOUT_SECONDS = timeout_seconds("OPEN_METEO_ELEVATION_TIMEOUT_SECONDS", 8.0)
+OPEN_METEO_GEOCODING_TIMEOUT_SECONDS = timeout_seconds("OPEN_METEO_GEOCODING_TIMEOUT_SECONDS", 5.0)
 OPEN_METEO_RETRIES = 2  # connection retries for forecast requests
 OPEN_METEO_GEOCODING_RETRIES = 0  # don't make the search box wait on retries
 
@@ -247,7 +259,6 @@ from backend.app.model_catalogue import (  # noqa: E402,F401
     MODEL_AVAILABILITY_CACHE_SECONDS,
     MODEL_AVAILABILITY_IDS,
     MODEL_AVAILABILITY_TIMEOUT_SECONDS,
-    MODEL_AVAILABILITY_URL,
     MODEL_IDS,
     MODEL_METADATA,
     NWS_MODEL,
