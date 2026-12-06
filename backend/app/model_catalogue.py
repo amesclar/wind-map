@@ -5,6 +5,8 @@ horizon is an edit here and a line in `docs/features.md`, not a settings change.
 re-exports every name so `from backend.app.config import MODEL_METADATA` keeps working.
 """
 
+from backend.app.open_meteo_config import MODEL_AVAILABILITY_URL  # noqa: F401 - re-exported
+
 # Models served by a provider other than Open-Meteo. The wind grid asks Open-Meteo for its
 # default instead of sending an id Open-Meteo does not know (SCRUM-106).
 NWS_MODEL = "nws_ndfd"
@@ -75,7 +77,7 @@ if set(MODEL_METADATA) != MODEL_IDS:
 # `meta.json` is the only place the publication time is exposed. Only models with one upstream run
 # are listed: `best_match` and the seamless blends are composites with no file, and GEM's metadata
 # has been frozen since 2026-05-26 even though its forecast still updates, so those keep the cycle.
-MODEL_AVAILABILITY_URL = "https://api.open-meteo.com/data/{model}/static/meta.json"
+# The URL template follows the configured base (SCRUM-264); it is imported at the top of this module.
 MODEL_AVAILABILITY_IDS: dict[str, str] = {
     "gfs_seamless": "ncep_gfs025",
     "ecmwf_ifs": "ecmwf_ifs025",

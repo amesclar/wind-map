@@ -198,10 +198,18 @@ fallback in SCRUM-266.
 
 #### 6. Using it from the app
 
-Not wired up yet. SCRUM-264 adds `OPEN_METEO_BASE_URL` and `OPEN_METEO_MARINE_BASE_URL`, and
-SCRUM-266 adds the connector plus the switch to the fallback on 429/503. At that point the app
-points at the instance's internal IP (printed by `status`) and the pre-warmed cache makes the first
-fallback request usable rather than cold.
+The hosts are configuration (SCRUM-264). Set `OPEN_METEO_BASE_URL` and `OPEN_METEO_MARINE_BASE_URL`
+to the instance (its internal IP, printed by `status`) to send forecast, elevation, marine and
+model-metadata requests there; `OPEN_METEO_GEOCODING_URL` stays separate because the self-hosted
+image has no geocoding API. With neither base set the app uses the public hosts exactly as before.
+
+The timeouts are configuration too, because the provider's speed is: `OPEN_METEO_TIMEOUT_SECONDS`
+(point, default 15), `OPEN_METEO_GRID_TIMEOUT_SECONDS` (20), `OPEN_METEO_MARINE_TIMEOUT_SECONDS`
+(20), `OPEN_METEO_ELEVATION_TIMEOUT_SECONDS` (8) and `OPEN_METEO_GEOCODING_TIMEOUT_SECONDS` (5).
+Raise the grid budget for a cold instance: the spike measured up to 133 s on the first request.
+
+SCRUM-266 adds the Serverless VPC Access connector and the switch to the fallback on 429/503; until
+then the base variables point the whole app at one provider rather than adding a second one.
 
 #### 7. Troubleshooting
 
