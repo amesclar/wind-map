@@ -208,8 +208,13 @@ The timeouts are configuration too, because the provider's speed is: `OPEN_METEO
 (20), `OPEN_METEO_ELEVATION_TIMEOUT_SECONDS` (8) and `OPEN_METEO_GEOCODING_TIMEOUT_SECONDS` (5).
 Raise the grid budget for a cold instance: the spike measured up to 133 s on the first request.
 
-SCRUM-266 adds the Serverless VPC Access connector and the switch to the fallback on 429/503; until
-then the base variables point the whole app at one provider rather than adding a second one.
+The connector that lets Cloud Run reach the instance is the remaining infrastructure step; the
+app-side switch is in place (SCRUM-266). Set `OPEN_METEO_FALLBACK_BASE_URL` to the instance to keep
+the public API primary and move a request to the instance when the public one answers 429 or 503.
+The provider that answered is preferred for five minutes, a short cached probe keeps a dead
+fallback from costing a timeout, and when neither answers the app returns exactly what it did
+before: the quota 503 with its reset time, or the upstream 502. With the variable unset there is
+one provider, as today.
 
 #### 7. Troubleshooting
 
