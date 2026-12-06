@@ -17,6 +17,9 @@ RUN npm ci
 # matching the repo layout that frontend/appVersion.ts expects (SCRUM-91).
 COPY VERSION /VERSION
 COPY frontend/ ./
+# The shared chart maths resolves through ../packages from the frontend root (SCRUM-697), so it
+# must sit one level above the sources here exactly as it does in the repository.
+COPY packages/chart-render /packages/chart-render
 RUN npm run build
 
 # ==========================================
