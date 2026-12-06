@@ -51,10 +51,10 @@ class Profile:
     geocoding_url: str | None
     model_availability_url: str | None
     catalogue: ModelCatalogue
-    timeouts: Timeouts           # point, grid, marine, elevation, geocoding
+    timeouts: Timeouts  # point, grid, marine, elevation, geocoding
     retries: int
-    messages: Messages           # quota, coverage, upstream — wind-map's strings by default
-    cache: CacheFactory          # SQLite file + table mapping, or in-memory
+    messages: Messages  # quota, coverage, upstream — wind-map's strings by default
+    cache: CacheFactory  # SQLite file + table mapping, or in-memory
     spend: Callable[[], None] | None
     on_response: Callable[[httpx.Response], None] | None
 ```

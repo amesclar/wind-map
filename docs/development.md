@@ -17,8 +17,9 @@ Requires **Node 24** (`frontend/package.json` `engines`) and **Python 3.14** —
 2. Install dependencies:
    ```bash
    pip install -r requirements-dev.txt
+   pip install -e ./packages/weather-core
    ```
-   (`requirements.txt` holds pinned runtime dependencies only and is what the Docker image installs; `requirements-dev.txt` adds the pinned test tools.)
+   (`requirements.txt` holds pinned runtime dependencies only and is what the Docker image installs; `requirements-dev.txt` adds the pinned test tools. The editable install puts the shared weather package on the path for `uvicorn`; `pytest` also finds it through `pytest.ini`, so the backend suite runs without it.)
 
 #### Updating Python dependencies
 `requirements.txt` and `requirements-dev.txt` are generated and pinned with `==`, so every build installs the same versions, and the top-level `requirements.in` and `requirements-dev.in` are pinned to exact versions too: no `>=` ranges, so a rebuild never resolves something newer than what was tested. Do not edit the generated files by hand. To add or upgrade a package, change the exact version in `requirements.in` (runtime) or `requirements-dev.in` (tests), then regenerate in the same Python and OS as the Docker image, run the tests, and commit all changed files:
@@ -37,6 +38,13 @@ To upgrade everything to the latest allowed versions, add `--upgrade` to both `p
    ```bash
    uvicorn backend.app.main:app --reload --port 5005
    ```
+
+#### Shared weather package
+`packages/weather-core/` is the transport, parsing and policy wind-map shares with the race planner (SCRUM-692); [weather-core.md](weather-core.md) is the seam and the layout. Its suite runs on its own, and CI runs it on Python 3.12 and 3.15:
+```bash
+pytest packages/weather-core/tests
+```
+The extraction is gated by the five goldens in `backend/tests/fixtures/parity/`; `pytest backend/tests/test_weather_parity.py` fails on any difference, and `UPDATE_PARITY=1` regenerates them deliberately.
 
 ### Frontend (Node.js)
 
