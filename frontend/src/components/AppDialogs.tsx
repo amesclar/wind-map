@@ -22,7 +22,7 @@ const MapSettingsModal = React.lazy(() =>
 const PreferencesModal = React.lazy(() =>
   import('./PreferencesModal').then((module) => ({ default: module.PreferencesModal })),
 );
-// SCRUM-652: the feedback form is the shared tool, pinned in tools.lock at feedback-v0.1.0.
+// SCRUM-652: the feedback form is the shared tool, pinned in tools.lock at feedback-v0.2.0.
 const FeedbackDialog = React.lazy(() =>
   import('../vendor/feedback/FeedbackDialog').then((module) => ({ default: module.FeedbackDialog })),
 );

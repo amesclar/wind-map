@@ -25,7 +25,7 @@
   },
   "feedback": {
     "repo": "amesclar/repo-tools",
-    "tag": "feedback-v0.1.0",
+    "tag": "feedback-v0.2.0",
     "files": {
       "feedback/api/__init__.py": {
         "sha256": "26d0e3dafa9c98aaa054ab7ed0ec52a7cb08376d122c8af5a7e6202bc7182fca",
@@ -60,7 +60,7 @@
         "copy": "frontend/src/vendor/feedback/FeedbackButton.tsx"
       },
       "feedback/web/src/FeedbackDialog.tsx": {
-        "sha256": "8fa7828032457baa3463a6a0bec2ab4717f4aee123420e3acbcae3055ca22b3a",
+        "sha256": "7bafd733ccd5618421890be97d642b5db86b1503d441e47f9cd1934dc15eea44",
         "copy": "frontend/src/vendor/feedback/FeedbackDialog.tsx"
       },
       "feedback/web/src/api.ts": {
@@ -74,6 +74,10 @@
       "feedback/web/src/report.ts": {
         "sha256": "dfcca75e776fdb1f9c6d6bd796b6065d700a171cb6aeab4a76ef39fd0fbbed80",
         "copy": "frontend/src/vendor/feedback/report.ts"
+      },
+      "feedback/web/src/screenshotPaste.ts": {
+        "sha256": "63612009200f7bcd357d8f377e6f57d594cb9ba349540fbce3f9b086c323e713",
+        "copy": "frontend/src/vendor/feedback/screenshotPaste.ts"
       }
     }
   }
