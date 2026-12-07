@@ -34,7 +34,7 @@ wind-map/
 ├── VERSION                      # Release version, shown in the navbar and /api/health
 ├── docs/screenshot.png          # Screenshot shown above
 ├── release-notes/               # One notes file per release (x-x-x.md)
-├── feedback/                    # The feedback tool copied at feedback-v0.1.0 (api/), pinned in tools.lock
+├── feedback/                    # The feedback tool copied at feedback-v0.2.0 (api/), pinned in tools.lock
 ├── tools.lock                   # Every copied tool: repo, tag, path and sha256; tools-pin.yml refetches them
 ├── scripts/                     # rebuild-container.sh (local container), rules.py (renders the generated
 │                                # generated AI rule files), jira_agent.py (agent Jira writes),
