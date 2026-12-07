@@ -1,7 +1,7 @@
 # ==========================================
 # Stage 1: Build React/Vite Frontend Assets
 # ==========================================
-FROM node:24-alpine AS frontend-builder
+FROM node:25-alpine AS frontend-builder
 WORKDIR /build
 
 # Build metadata (SCRUM-159): short commit hash appended to the displayed version.
