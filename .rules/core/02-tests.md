@@ -10,8 +10,8 @@ The policy here is stack-blind. Which command runs is the stack profile's busine
   repository whose gate commands are unknown is not finished, whatever the code looks like.
 - **Run the same checks CI runs before you push.** The commands come from the stack profile
   (`.rules/stack.md`), not from memory.
-- **Branch protection is the enforcement.** `{trunk}` and `{release_branch}` require the checks to pass;
-  do not push through them and do not use an administrator bypass without asking.
+- **Branch protection is the enforcement:** `{trunk}` and `{release_branch}` require the checks to pass,
+  and nothing is pushed through them.
 - **Fix findings; do not hide them.** Never make a check pass by disabling it, lowering a coverage
   threshold or adding a blanket suppression. A suppression needs a one-line reason next to it, in the
   code or the config.
