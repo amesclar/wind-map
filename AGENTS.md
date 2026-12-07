@@ -1,5 +1,5 @@
 <!-- GENERATED FILE. Do not edit by hand. -->
-<!-- Source of truth: the .rules/ layers (core at https://github.com/amesclar/ai-rules v0.2.11, stack python-react, then group and local).
+<!-- Source of truth: the .rules/ layers (core at https://github.com/amesclar/ai-rules v0.2.12, stack python-react, then group and local).
      Change a rule there, then run: python scripts/rules.py render -->
 
 # Project rules for AI coding tools
@@ -241,9 +241,10 @@ When dependencies change, add `pip-audit -r requirements.txt`, `pip-audit -r req
 
 ## Shared web tools
 
-The two web surfaces wind-map built are released in
-[`amesclar/repo-tools`](https://github.com/amesclar/repo-tools), and this profile has both halves. Copy
-them at their tags and pin the copy rather than writing the feature again (SCRUM-653).
+Two web surfaces every repository on this stack needs - a copyable version badge and a feedback dialog
+with its router - are released in [`amesclar/repo-tools`](https://github.com/amesclar/repo-tools), and
+this profile carries both halves. Copy them at their tags and pin the copy rather than writing the
+feature again.
 
 - **The copyable version badge** — `copyable_version`, tag `copyable-version-v0.1.0`. It shows
   `v<version>` beside the app title in the toolbar and copies that version with the client details a
@@ -365,7 +366,7 @@ repository's numbers and jobs.
 - **The end-to-end suite (SCRUM-352)** covers what jsdom cannot reach - real Leaflet initialisation, tile
   layers, the canvas capture behind PNG export and the base-map export restrictions - in `frontend/e2e/`,
   run by `cd frontend && npm run e2e`. Its CI job is non-blocking until it has a stable green history; a
-  red E2E still stops a merge by rule, because the merge gate wants every check green.
+  red E2E stops a merge by rule, because the merge gate wants every check green.
 - **Dev tooling is audited too (SCRUM-419):** a high or critical advisory in `requirements-dev.txt` or in
   the npm development tree fails CI rather than waiting for Dependabot.- **`packages/weather-core` is gated on its own:** `ruff check packages/weather-core`,
   `ruff format --check packages/weather-core` and `pytest packages/weather-core/tests`, installed from

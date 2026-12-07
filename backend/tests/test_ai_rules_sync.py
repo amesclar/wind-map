@@ -122,8 +122,14 @@ def test_no_removed_tiering_or_devin_rule_files_come_back():
 
 def test_every_target_carries_every_layer():
     rules = _load()
+    config = rules.load_config(ROOT)
+    wanted = {target["path"] for target in rules.targets(config)}
     outputs, _ = rules.render_targets(ROOT)
-    outputs = {rules._label(path, ROOT): content for path, content in outputs.items()}
+    # `render_targets` also returns the human pages under docs/rules/, one per layer, which carry one
+    # layer each by design; the whole-body contract is about the machine targets.
+    outputs = {
+        rules._label(path, ROOT): content for path, content in outputs.items() if rules._label(path, ROOT) in wanted
+    }
     assert "AGENTS.md" in outputs and ".freebuff/rules.md" in outputs
     local = sorted((ROOT / rules.LOCAL_DIR).glob("*.md"))
     assert local, "the local layer is empty"

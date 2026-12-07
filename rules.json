@@ -1,6 +1,6 @@
 {
   "upstream": "https://github.com/amesclar/ai-rules",
-  "ref": "v0.2.11",
+  "ref": "v0.2.12",
   "stack": "python-react",
   "params": {
     "project_key": "SCRUM",

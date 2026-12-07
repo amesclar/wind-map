@@ -14,7 +14,7 @@ repository's numbers and jobs.
 - **The end-to-end suite (SCRUM-352)** covers what jsdom cannot reach - real Leaflet initialisation, tile
   layers, the canvas capture behind PNG export and the base-map export restrictions - in `frontend/e2e/`,
   run by `cd frontend && npm run e2e`. Its CI job is non-blocking until it has a stable green history; a
-  red E2E still stops a merge by rule, because the merge gate wants every check green.
+  red E2E stops a merge by rule, because the merge gate wants every check green.
 - **Dev tooling is audited too (SCRUM-419):** a high or critical advisory in `requirements-dev.txt` or in
   the npm development tree fails CI rather than waiting for Dependabot.- **`packages/weather-core` is gated on its own:** `ruff check packages/weather-core`,
   `ruff format --check packages/weather-core` and `pytest packages/weather-core/tests`, installed from

@@ -21,6 +21,7 @@ REQUIREMENTS = DOCS / "product-requirements.md"
 # The README is the front page; detail belongs in docs/ (SCRUM-362).
 README_LIMIT_BYTES = 15_000
 # The documentation shape lives in the rules' local layer, not in the core (SCRUM-421).
+DOCUMENTATION_PROSE = ROOT / ".rules" / "prose" / "documentation.md"
 DOCUMENTATION_RULE = ROOT / ".rules" / "local" / "documentation.md"
 
 # What the product is made of: every module here belongs in the README's architecture map.
@@ -127,13 +128,17 @@ def test_the_rest_table_names_only_routes_the_app_serves():
 
 
 def test_every_requirements_section_is_named_in_the_documentation_rule():
-    rule = DOCUMENTATION_RULE.read_text(encoding="utf-8")
+    # The list of section titles is reference data, so it sits in the prose half of the same layer and
+    # renders into the same page; both halves are the documentation rule.
+    rule = DOCUMENTATION_RULE.read_text(encoding="utf-8") + DOCUMENTATION_PROSE.read_text(encoding="utf-8")
     headings = [
         TICKET_SUFFIX.sub("", heading).strip() for heading in HEADING.findall(REQUIREMENTS.read_text(encoding="utf-8"))
     ]
     assert headings, "requirements.md has no top-level `# ` sections"
     missing = [heading for heading in headings if f"`{heading}`" not in rule]
-    assert missing == [], f"Add these to the section list in .rules/local/documentation.md: {missing}"
+    assert missing == [], (
+        f"Add these to the section list in .rules/local/documentation.md or .rules/prose/documentation.md: {missing}"
+    )
 
 
 def forecast_time_bullet() -> str:

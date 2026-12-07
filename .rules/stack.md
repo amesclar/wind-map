@@ -38,9 +38,10 @@ When dependencies change, add `pip-audit -r requirements.txt`, `pip-audit -r req
 
 ## Shared web tools
 
-The two web surfaces wind-map built are released in
-[`amesclar/repo-tools`](https://github.com/amesclar/repo-tools), and this profile has both halves. Copy
-them at their tags and pin the copy rather than writing the feature again (SCRUM-653).
+Two web surfaces every repository on this stack needs - a copyable version badge and a feedback dialog
+with its router - are released in [`amesclar/repo-tools`](https://github.com/amesclar/repo-tools), and
+this profile carries both halves. Copy them at their tags and pin the copy rather than writing the
+feature again.
 
 - **The copyable version badge** — `copyable_version`, tag `copyable-version-v0.1.0`. It shows
   `v<version>` beside the app title in the toolbar and copies that version with the client details a

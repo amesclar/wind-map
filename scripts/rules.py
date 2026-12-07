@@ -346,7 +346,8 @@ def render_layers(root: Path, config: dict, manifest: dict) -> tuple[list[dict],
     for rule, (label, text) in core.items():
         if rule in declared:
             entry = declared[rule]
-            body = _substitute_override(entry["text"], params).strip()
+            marker = f"<!-- overridden: {rule} by {entry['by']} ({entry['approved']}) -->"
+            body = f"{marker}\n{_substitute_override(entry['text'], params).strip()}"
             note = f"overridden, approved at {entry['approved']}"
             source = f"{label}, overridden by {entry['by']} ({entry['approved']})"
         else:
