@@ -202,6 +202,7 @@ package with the repository's ruff settings.
 pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.2.1#subdirectory=packages/weather-core"
 ```
 
-`weather-core-v0.1.0` is the extraction SCRUM-693 pins; `weather-core-v0.2.0` adds the shared
-marine and tide providers of SCRUM-696; `weather-core-v0.2.1` adds the CO-OPS harmonic-current
-provider of SCRUM-716, which the planner pins next.
+`weather-core-v0.1.0` is the extraction; `weather-core-v0.2.0` adds the shared marine and tide
+providers of SCRUM-696; `weather-core-v0.2.1` adds the CO-OPS harmonic-current provider of
+SCRUM-716. The planner pins `weather-core-v0.2.1` as of SCRUM-693, whose `uv.lock` records the
+commit that tag resolved to (`4cee051`).
