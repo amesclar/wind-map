@@ -75,6 +75,85 @@ asserts that. `httpx` is its transport dependency, as it is for wind-map.
   snapped-cell rule and the tide extremes. `land_mask.py` keeps the asset path and delegates the
   loader (SCRUM-696).
 
+## What the package owns, and what it forbids (SCRUM-699)
+
+The rule of thumb is that the package owns the part both applications would write the same way,
+and only that part.
+
+| Owns | Forbids |
+| :--- | :--- |
+| The HTTP client and its retry policy, `Retry-After`, timeouts and the quota/coverage errors | FastAPI or any other web route, middleware or response model |
+| The request builders and parsers for its providers, and the sample shapes they return | A database file, a table or a migration; the application supplies the cache and its schema |
+| The model catalogue *type* and the horizon and window helpers | The list of models an application offers, its default model or its labels |
+| The cache protocol, the in-memory cache and the schema-parameterised SQLite cache | Deploy configuration, secrets, environment variables or a host name |
+| The vector and unit maths, and the tide, wave and current-prediction providers | One application's station list, radii, thresholds, layer toggles or response wording |
+| The pure chart maths in the sibling `packages/chart-render/` (SCRUM-697) | A provider choice made for both applications |
+
+The two packages are siblings, not one: `weather-core` is the weather plumbing, `chart-render` is
+the drawing maths both front ends share. They are tagged and pinned the same way.
+
+## Where a rule lives (SCRUM-699)
+
+| The question | The answer |
+| :--- | :--- |
+| How is a request retried, timed out or turned into a quota error? | `weather-core`'s `transport/` and `providers/open_meteo.py` |
+| How does a provider payload become samples? | `weather-core`'s `providers/` |
+| Which models, stations or points are asked, in what order? | The application, never the package |
+| How long is a value cached, and in which table or file? | The application |
+| What does the route return, and what does the page print? | The application |
+| How is a barb, chevron or arrow drawn from the numbers? | `packages/chart-render/` |
+
+## Who owns the source list (SCRUM-699)
+
+**Each application owns its own source list; the package owns the parser, not the table.** The
+model catalogue's *type* is shared, its *contents* are not: wind-map's come from
+`backend/app/model_catalogue.py` and `config.py`, the planner's from its own `Profile` and station
+constants. In the same way, the planner's `docs/weather-sources.md` is the planner's page: the
+planner edits it when a source, a station or a verdict changes, and it describes what the planner
+asks, not what the package can read. wind-map records its own sources in `docs/features.md` and
+the requirements record.
+
+That answers the question SCRUM-688 waited on: the source list is the planner's, and a package
+release never silently changes it. What a release can change is a parser or a sample shape, which
+each consumer sees through the pin bump below.
+
+## Which policy each application keeps (SCRUM-699)
+
+- **The planner** keeps the five San Juan CO-OPS stations and their depth bins, the 20 nm current
+  radius and the 25 nm tide warning, its HRRR-then-GFS choice with the warned fallback, its 7-day
+  request and 16-day horizon with no window that straddles now, the provenance it prints, its
+  cache keys and lifetime, its spend counter and the 503 a spent quota produces.
+- **wind-map** keeps its selectable model list and metadata, its Open-Meteo Marine current, wave
+  and tide layers with their horizons, the grid density and the 1 km land mask, the layer toggles,
+  its cache tables and 30-minute lifetime, and its own routes and response models.
+- **Two services are two Open-Meteo clients.** wind-map and the planner each hold their own
+  rate-limit token and count their own upstream spend; the package cannot merge two applications'
+  budgets, and a shared parser does not make them one client.
+
+## How a pin bump is done (SCRUM-699)
+
+In this order, and one pull request per consumer:
+
+1. Make the change in `packages/weather-core/` with its tests and docs, on a ticket branch.
+2. Merge it into `develop`; the package job tests it in place.
+3. Tag that merge commit `weather-core-vX.Y.Z` (annotated) and push the tag. A tag never points at
+   a branch commit, and the tag's note names the provider it carries.
+4. In the consumer, change the pin to the new tag and regenerate its lock.
+5. Run that consumer's gates, then open its single pull request.
+
+The two consumers pin in different ways:
+
+- **wind-map** is the package's home, so it has no pin to bump: CI installs
+  `./packages/weather-core[test]` and runs the suite on 3.12 and 3.15, which is its gate.
+- **sailboat-race-routing** pins in `apps/api/pyproject.toml` as
+  `weather-core @ git+https://github.com/amesclar/wind-map@<tag>#subdirectory=packages/weather-core`,
+  with `uv.lock` recording the commit the tag resolved to. A bump changes the tag, regenerates the
+  lock and runs the planner's gates.
+
+The same two-repo flow applies to `chart-render`, except that the planner pins each of its files by
+sha256 in `tools.lock` rather than installing it. The planner records the decision itself as ADR
+0003 (SCRUM-699); this page is the wind-map half and will link it once it exists.
+
 ## Marine values and the tide datum (SCRUM-696)
 
 The package also owns the two providers both applications had written twice:
