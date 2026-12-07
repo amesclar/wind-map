@@ -46,10 +46,14 @@ SCRUM-692 keeps wind-map's exact strings (decision D1) while the planner can use
 | `transport/http.py` | One pooled `httpx` client per event loop |
 | `providers/open_meteo.py` | Request parameters, coverage/quota errors and the self-hosted fallback |
 | `providers/forecast.py` | Pure parsing of a response into samples |
+| `providers/marine.py` | Current-vector and wave parsers, the snapped-cell rule and the all-zero wave policy (SCRUM-696) |
+| `providers/tides.py` | The three-day tide window, the datum constants and the parabola-refined extremes (SCRUM-696) |
+| `providers/land.py` | The 1 km GLOBE land mask loader; the application passes its asset path |
 | `policy/models.py` | The model catalogue type and the horizon helpers |
 | `policy/window.py` | The forecast-hour rule, raising `TimeWindowError` instead of a 422 |
 | `cache/` | The cache protocol, an in-memory cache and a schema-parameterised SQLite cache |
 | `models/samples.py` | The provider-independent sample and parsed-forecast dataclasses |
+| `models/marine.py` | Current, wave and tide values; a tide sample requires its datum |
 | `vectors/` | Unit conversions and vector blending |
 
 The package imports no `fastapi` and no `backend.app`; a smoke test starts a clean interpreter and
@@ -65,6 +69,27 @@ asserts that. `httpx` is its transport dependency, as it is for wind-map.
   the package's SQLite cache, so the cache file and the rows are unchanged.
 - `backend/app/model_catalogue.py` keeps the selectable list and metadata table; the horizon maths
   is the package's.
+- `backend/app/services/currents_service.py`, `waves_service.py` and `tide_service.py` keep their
+  Marine fetch, point cache and land-elevation test, and call the package for the parsers, the
+  snapped-cell rule and the tide extremes. `land_mask.py` keeps the asset path and delegates the
+  loader (SCRUM-696).
+
+## Marine values and the tide datum (SCRUM-696)
+
+The package also owns the two providers both applications had written twice:
+
+- **One wave parser.** `parse_wave_series` reads a Marine hourly payload and skips missing hours.
+  An all-zero series is *not* a parser refusal: `wave_series_warning` returns the land-cell warning
+  as policy, so a genuinely calm cell and a land cell take different paths and the caller chooses
+  what its response says.
+- **One current-vector helper.** `current_value` and `current_hour_value` place the value at the
+  model cell the API answered with, with `drop_snapped` and `drop_land` for the coastal rules.
+- **One tide series.** `window_hours` is the previous/selected/following UTC day and
+  `derive_extremes` refines a high or low with a three-point parabola. A `TideSample` (and every
+  `TideExtreme`) requires a `datum`; `MSL_DATUM` and `MLLW_DATUM` name the two the applications
+  use, and no height is ever converted between them.
+- **One land mask loader.** `providers/land.py` reads the packed GLOBE asset the application
+  supplies, fails open and logs once when it cannot. The 1.3 MB binary stays in wind-map's tree.
 
 ## Tests and parity
 
@@ -84,7 +109,8 @@ package with the repository's ruff settings.
 ## Installing from git
 
 ```bash
-pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.1.0#subdirectory=packages/weather-core"
+pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.2.0#subdirectory=packages/weather-core"
 ```
 
-The tag `weather-core-v0.1.0` is the version wind-map's extraction produced; SCRUM-693 pins it.
+`weather-core-v0.1.0` is the extraction SCRUM-693 pins; `weather-core-v0.2.0` adds the shared
+marine and tide providers of SCRUM-696.

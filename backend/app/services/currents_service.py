@@ -18,7 +18,6 @@ UTC day from the same response, as the wind grid does (SCRUM-166).
 import logging
 import sqlite3
 import time
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -33,6 +32,8 @@ from backend.app.services import marine_grid, open_meteo
 from backend.app.services.model_info import floor_hour
 from backend.app.services.time_window import hour_key
 from backend.app.units import coord_key
+from weather_core.models.marine import CurrentVector
+from weather_core.providers.marine import current_hour_value, current_value
 
 logger = logging.getLogger(__name__)
 
@@ -55,14 +56,8 @@ SPEC = marine_grid.MarineSpec(
 )
 
 
-@dataclass(frozen=True)
-class CurrentValue:
-    """A current value and the Marine model cell it came from (SCRUM-238)."""
-
-    latitude: float
-    longitude: float
-    velocity_knots: float
-    direction_deg: float
+"""A current value and the Marine model cell it came from (SCRUM-238), from weather-core."""
+CurrentValue = CurrentVector
 
 
 # A cached value with its cell, or None when the point has no current there (land / outside
@@ -90,7 +85,7 @@ async def get_grid_currents(
         return _points_from(points, cached, hour)
 
     if at is None:
-        values = await marine_grid.fetch_current(SPEC, missing, _current_value)
+        values = await marine_grid.fetch_current(SPEC, missing, current_value)
         values = _drop_land(values, await _land_cells(values))
         marine_grid.store(SPEC, missing, values, hour, now, _unpack)
         for point, value in zip(missing, values, strict=True):
@@ -98,7 +93,7 @@ async def get_grid_currents(
         return _points_from(points, cached, hour)
 
     # One response already carries the whole UTC day, so cache every hour of it (SCRUM-166).
-    series = await marine_grid.fetch_hourly(SPEC, missing, at, at, _hour_value)
+    series = await marine_grid.fetch_hourly(SPEC, missing, at, at, current_hour_value)
     land = await _land_cells([value for values in series.values() for value in values if value is not None])
     for series_hour, values in series.items():
         marine_grid.store(SPEC, missing, _drop_land(values, land), series_hour, now, _unpack)
@@ -127,7 +122,7 @@ async def get_point_currents(
     missing_days = sorted({hour_key(moment)[:10] for moment in wanted if hour_key(moment) not in cached})
     for day in missing_days:
         day_start = datetime.fromisoformat(day).replace(tzinfo=UTC)
-        series = await marine_grid.fetch_hourly(SPEC, [(lat, lon)], day_start, day_start, _hour_value)
+        series = await marine_grid.fetch_hourly(SPEC, [(lat, lon)], day_start, day_start, current_hour_value)
         land = await _land_cells([value for values in series.values() for value in values if value is not None])
         stamp = time.time()
         for series_hour, values in series.items():
@@ -239,34 +234,6 @@ async def _land_cells(values: list[Value]) -> set[tuple[float, float]]:
 def _drop_land(values: list[Value], land: set[tuple[float, float]]) -> list[Value]:
     """Null the values whose cell is on land, so they are cached as empty rows."""
     return [None if value is not None and _cell_of(value) in land else value for value in values]
-
-
-def _value(velocity: object, direction: object, cell: tuple[float, float]) -> Value:
-    """A value at its model cell, or None when the API has no current for that point or hour."""
-    if velocity is None or direction is None:
-        return None
-    return CurrentValue(
-        latitude=cell[0],
-        longitude=cell[1],
-        velocity_knots=float(velocity),  # type: ignore[arg-type]
-        direction_deg=float(direction),  # type: ignore[arg-type]
-    )
-
-
-def _current_value(current: dict, cell: tuple[float, float]) -> Value:
-    """One live value from a `current` block."""
-    return _value(current.get("ocean_current_velocity"), current.get("ocean_current_direction"), cell)
-
-
-def _hour_value(hourly: dict, index: int, cell: tuple[float, float]) -> Value:
-    """One value at `index` of an `hourly` block."""
-    velocity = hourly.get("ocean_current_velocity") or []
-    direction = hourly.get("ocean_current_direction") or []
-    return _value(
-        velocity[index] if index < len(velocity) else None,
-        direction[index] if index < len(direction) else None,
-        cell,
-    )
 
 
 def _unpack(value: Value) -> tuple[object, ...]:

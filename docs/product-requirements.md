@@ -355,6 +355,7 @@ the weather plumbing wind-map and the race planner duplicated lives once in `pac
 + CI runs the package's own suite on Python 3.12 and 3.15, the interpreter the image uses, and lints it with the repository's ruff settings; the tag `weather-core-v0.1.0` is what SCRUM-693 pins with `#subdirectory=packages/weather-core`.
 + The package's own suite lives in `packages/weather-core/tests/`, and `docs/weather-core.md` is the seam, the layout and the install command.
 + The pure chart maths wind-map draws with — the wind barb, the wind colour scale and the current and wave tier tables — lives in `packages/chart-render/` from the tag `chart-render-v0.1.0`, takes plain numbers and its own unit enums, and is imported through the `@chart-render` alias; the screen is unchanged and the race planner vendors the tagged files with a sha256 per file (SCRUM-697).
++ The marine providers are shared too (SCRUM-696): one wave parser, one current-vector helper, the 1 km land-mask loader and the three-day tide series live in `weather-core`; every tide sample and extreme carries the datum its provider reports (`msl` for wind-map's Marine sea level, `MLLW` for the planner's CO-OPS predictions) and the pop-up prints that datum, and the all-zero wave series is a policy warning rather than a parser refusal. The tag `weather-core-v0.2.0` carries them.
 
 # deployment (SCRUM-136)
 the app runs publicly on Google Cloud Run (project `wind-app-515017`, region `us-west1`, service `wind-map`) as one instance, open to the public

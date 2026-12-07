@@ -15,7 +15,6 @@ three-point parabola, which turns hourly samples into a time to the minute and a
 
 import logging
 import time
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -34,40 +33,26 @@ from backend.app.services import open_meteo
 from backend.app.services.model_info import floor_hour
 from backend.app.services.time_window import hour_key
 from backend.app.units import coord_key
+from weather_core.models.marine import TideHeight
+from weather_core.providers.tides import (
+    MSL_DATUM,
+    parse_stamp,
+    stamp,
+    window_hours,
+)
+from weather_core.providers.tides import (
+    derive_extremes as _derive_extremes,
+)
 
 logger = logging.getLogger(__name__)
 
 TIDE_VARIABLE = "sea_level_height_msl"
-DATUM = "msl"
+# The provider reports above mean sea level, named once in the package (SCRUM-696).
+DATUM = MSL_DATUM
 
-
-@dataclass(frozen=True)
-class Height:
-    """One hourly sample."""
-
-    moment: datetime
-    height_m: float
-
-
-def _stamp(moment: datetime) -> str:
-    """UTC minute stamp, e.g. `2026-11-25T15:38` (the frontend reads it as UTC)."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M")
-
-
-def _parse(stamp: str) -> datetime:
-    return datetime.strptime(stamp, "%Y-%m-%dT%H:%M").replace(tzinfo=UTC)
-
-
-def _window_start(moment: datetime) -> datetime:
-    """Midnight UTC of the day before the selected hour."""
-    day = moment.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    return day - timedelta(days=1)
-
-
-def window_hours(moment: datetime) -> list[str]:
-    """Cache hours covering the previous, selected and following UTC day."""
-    start = _window_start(moment)
-    return [hour_key(start + timedelta(hours=step)) for step in range(72)]
+# The series type, the three-day window and the refined extremes are shared (SCRUM-696); this
+# module keeps the Marine fetch, the point cache and the land check.
+Height = TideHeight
 
 
 async def _on_land(lat: float, lon: float) -> bool:
@@ -110,7 +95,7 @@ async def get_point_tide(lat: float, lon: float, at: datetime | None = None) -> 
         else:
             cached = {**cached, **await _fetch_missing(lat, lon, missing)}
 
-    samples = [Height(_parse(hour), height) for hour in hours if (height := cached.get(hour)) is not None]
+    samples = [Height(parse_stamp(hour), height) for hour in hours if (height := cached.get(hour)) is not None]
     last, following, after = derive_extremes(samples, moment)
     return TidePointResponse(
         latitude=lat,
@@ -118,48 +103,30 @@ async def get_point_tide(lat: float, lon: float, at: datetime | None = None) -> 
         datum=DATUM,
         unit="m",
         hour=hour_key(moment),
-        points=[TideSample(time=_stamp(sample.moment), height_m=round(sample.height_m, 3)) for sample in samples],
+        points=[TideSample(time=stamp(sample.moment), height_m=round(sample.height_m, 3)) for sample in samples],
         last_extreme=last,
         next_extreme=following,
         next_extreme_after=after,
     )
 
 
-def _refine(previous: Height, current: Height, following: Height, kind: str) -> TideExtreme:
-    """Parabolic refinement of one extreme: time to the minute and a corrected height."""
-    denominator = previous.height_m - 2 * current.height_m + following.height_m
-    offset_hours = 0.0
-    height = current.height_m
-    if denominator != 0:
-        offset_hours = 0.5 * (previous.height_m - following.height_m) / denominator
-        offset_hours = max(-1.0, min(1.0, offset_hours))
-        height = current.height_m - 0.25 * (previous.height_m - following.height_m) * offset_hours
-    peak = current.moment + timedelta(hours=offset_hours)
-    peak = (peak + timedelta(seconds=30)).replace(second=0, microsecond=0)
-    return TideExtreme(type=kind, time=_stamp(peak), height_m=round(height, 3))
-
-
 def derive_extremes(
     samples: list[Height], moment: datetime
 ) -> tuple[TideExtreme | None, TideExtreme | None, TideExtreme | None]:
-    """Nearest high/low at or before `moment`, and the first two after it.
+    """Nearest high/low at or before `moment`, and the first two after it (SCRUM-696).
 
-    A sample above both neighbours is a high and one below both is a low, so a flat or
-    single-slope stretch never invents an extreme and the series edges are not extrapolated.
+    The rule and its parabolic refinement live in weather-core; this adapter names wind-map's
+    datum and turns the shared extremes into the response models.
     """
-    extremes: list[TideExtreme] = []
-    for index in range(1, len(samples) - 1):
-        previous, current, following = samples[index - 1], samples[index], samples[index + 1]
-        if current.height_m > previous.height_m and current.height_m >= following.height_m:
-            extremes.append(_refine(previous, current, following, "high"))
-        elif current.height_m < previous.height_m and current.height_m <= following.height_m:
-            extremes.append(_refine(previous, current, following, "low"))
+    last, following, after = _derive_extremes(samples, moment, DATUM)
+    return (_response(last), _response(following), _response(after))
 
-    last = next((extreme for extreme in reversed(extremes) if _parse(extreme.time) <= moment), None)
-    upcoming = [extreme for extreme in extremes if _parse(extreme.time) > moment]
-    following = upcoming[0] if upcoming else None
-    after = upcoming[1] if len(upcoming) > 1 else None
-    return last, following, after
+
+def _response(extreme: TideExtreme | None) -> TideExtreme | None:
+    """The shared extreme as this app's response model; the series datum is on the response."""
+    if extreme is None:
+        return None
+    return TideExtreme(type="high" if extreme.type == "high" else "low", time=extreme.time, height_m=extreme.height_m)
 
 
 def _read_window(lat: float, lon: float, hours: list[str]) -> dict[str, float | None]:
@@ -198,7 +165,7 @@ def _missing_ranges(missing: list[str]) -> list[tuple[datetime, datetime]]:
 
     Grouping keeps a cold point at one request: its three missing days are one range (SCRUM-286).
     """
-    days = sorted({_parse(hour).replace(hour=0, minute=0) for hour in missing})
+    days = sorted({parse_stamp(hour).replace(hour=0, minute=0) for hour in missing})
     ranges: list[tuple[datetime, datetime]] = []
     for day in days:
         if ranges and ranges[-1][1] + timedelta(days=1) == day:
@@ -243,7 +210,9 @@ async def _fetch_window(lat: float, lon: float, start: datetime, end: datetime) 
         raise httpx.HTTPError("Open-Meteo marine response did not include hourly times")
 
     values = {
-        hour_key(_parse(stamp)): (None if index >= len(heights) or heights[index] is None else float(heights[index]))
+        hour_key(parse_stamp(stamp)): (
+            None if index >= len(heights) or heights[index] is None else float(heights[index])
+        )
         for index, stamp in enumerate(times)
     }
     _store(lat, lon, values, time.time())

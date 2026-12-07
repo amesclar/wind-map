@@ -35,10 +35,14 @@ clear `RuntimeError` inside one instead of starting a second loop.
 | `transport/http.py` | One pooled `httpx` client per event loop |
 | `providers/open_meteo.py` | Open-Meteo request parameters, quota/coverage errors and the self-hosted fallback |
 | `providers/forecast.py` | Pure parsing of an Open-Meteo response into samples |
+| `providers/marine.py` | Current-vector and wave parsers, the land-snapped rule and the all-zero wave policy (SCRUM-696) |
+| `providers/tides.py` | The three-day tide window, datum constants and the parabola-refined extremes (SCRUM-696) |
+| `providers/land.py` | The 1 km GLOBE land mask loader; the application supplies the asset path |
 | `policy/models.py` | The model catalogue type and the horizon helpers |
 | `policy/window.py` | The forecast-hour rule, without FastAPI |
 | `cache/` | The cache protocol, an in-memory cache and a schema-parameterised SQLite cache |
 | `models/samples.py` | The provider-independent sample and parsed-forecast dataclasses |
+| `models/marine.py` | Current, wave and tide values; a tide sample requires its datum |
 | `vectors/` | Unit conversions and vector blending |
 
 The package never imports `fastapi`, `backend.app` or any other application module. `httpx` is its
@@ -56,5 +60,5 @@ The suite runs on Python 3.12 and on the interpreter wind-map's image uses (`pyt
 ## Installing from git
 
 ```bash
-pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.1.0#subdirectory=packages/weather-core"
+pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.2.0#subdirectory=packages/weather-core"
 ```
