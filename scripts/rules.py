@@ -1,13 +1,28 @@
-"""Render the AI tool rule files from the pinned rule layers (SCRUM-421).
+"""Render the AI tool rule files from the pinned rule layers (SCRUM-421, SCRUM-751, SCRUM-757).
 
-The rules are layered, and this script is the only thing that reads all of them:
+This is the canonical generator: a copy vendors it unchanged, and a change to it is a release of this
+repository rather than a local edit. The rules are layered, and this script is the only thing that
+reads all of them:
 
   - `.rules/core/*.md`   vendored from the upstream `ai-rules` repository at the tag named in
                          `rules.json`; byte-identical to the tag, never edited here.
   - `.rules/stack.md`    the upstream profile for the stack this repository selected. It holds the
                          toolchain commands the stack-blind core leaves to "your gates".
+  - `.rules/prose/stack.md`  the profile's long-form half: what the stack is, how it works and why.
+                         `sync` vendors it from `prose/<stack>.md` when upstream ships one.
   - `.rules/group/*.md`  rules this development group added on top of the core.
   - `.rules/local/*.md`  rules only this repository needs.
+  - `.rules/prose/*.md`  long-form explanation, one file per layer stem. It is never rendered into
+                         a machine target; it is appended to that layer's human page.
+
+A layer is one source for two readers. An agent reads the machine targets below; a person reads
+`docs/rules/<layer>.md`, generated from the same bytes on every render and checked for drift. The
+long-form half of a layer is `.rules/prose/<stem>.md`: it is never rendered into a machine target and
+is appended to that layer's human page, so the rule file stays small without losing why.
+
+A copy's `rules.json` also holds `human.dir` (where the pages are written, `docs/rules` by default)
+and `budgets` (characters per layer, and for the whole body), so the ceiling is a property of the copy
+rather than of one tool's input limit.
 
 `rules.json` is the state of the copy: the upstream, the pinned ref, the stack, the parameters, the
 targets and the declared overrides. `.rules/upstream.json` is the upstream manifest at that tag with the
@@ -19,8 +34,9 @@ inserted verbatim, so braces there mean what they say.
 
 Usage:
     python scripts/rules.py sync [REF]   # vendor REF (default: the pinned one), then render
-    python scripts/rules.py render       # rewrite every generated target
-    python scripts/rules.py check        # exit 1 on drift, a bad override, a bad parameter or no stack
+    python scripts/rules.py render       # rewrite every generated target and human page
+    python scripts/rules.py check        # exit 1 on drift, a bad override, a bad parameter, no stack
+                                         # or a layer over its budget
 """
 
 from __future__ import annotations
@@ -37,17 +53,38 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
-GENERATOR_VERSION = "0.1.0"
+GENERATOR_VERSION = "0.2.0"
 ROOT = Path(__file__).resolve().parents[1]
 
 CONFIG = Path("rules.json")
 CORE_DIR = Path(".rules/core")
 STACK_PATH = Path(".rules/stack.md")
+PROFILE_PROSE = Path(".rules/prose")
 MANIFEST_PATH = Path(".rules/upstream.json")
 GROUP_DIR = Path(".rules/group")
 LOCAL_DIR = Path(".rules/local")
+PROSE_DIR = Path(".rules/prose")
+HUMAN_DIR = Path("docs/rules")
 
-CONFIG_KEYS = {"$comment", "upstream", "ref", "stack", "params", "targets", "overrides", "note"}
+# Characters, per layer, so one layer cannot crowd out the rest. Overridable in rules.json.
+DEFAULT_BUDGETS = {"core": 14_000, "stack": 6_500, "local": 8_000, "total": 28_000}
+
+CONFIG_KEYS = {
+    "$comment", "upstream", "ref", "stack", "params", "targets", "overrides", "note",
+    "human", "budgets", "stack_profile",
+}
+
+# `stack_profile` says where a copy's stack layer comes from: `upstream` (default) or `local`.
+#
+# `upstream` is the older behaviour: `sync` re-vendors the profile at the tag and records its hash, so
+# the copy follows the release. It is the default because a fresh copy has no stack file yet.
+#
+# `local` means `.rules/stack.md` is this repository's own file and `sync` leaves it alone. A profile
+# names one stack's gates, and a repository whose toolchain has drifted from the profile it started with
+# - a different package manager, a different directory, a different coverage mechanism - would otherwise
+# be forced to adopt commands it does not run, or to hand-edit a file whose sha256 `check` verifies. The
+# profile is still the starting point: copy it, correct it, and say so in rules.json.
+STACK_PROFILE_MODES = ("upstream", "local")
 REQUIRED_KEYS = ("upstream", "ref", "stack", "params", "targets")
 
 PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]*)\}")
@@ -111,6 +148,21 @@ def _substitute(text: str, params: dict[str, str]) -> str:
     return PLACEHOLDER.sub(replace, text)
 
 
+def _substitute_override(text: str, params: dict[str, str]) -> str:
+    """Fill the placeholders an override names, leaving any other brace text as the copy wrote it.
+
+    An override is copy-authored prose, so unlike the vendored core it may legitimately contain braces
+    it did not mean as placeholders - a JSON snippet, a template fragment. A declared parameter is
+    filled; anything else stays exactly as written.
+    """
+    return PLACEHOLDER.sub(lambda match: params.get(match.group(1), match.group(0)), text)
+
+
+def _strip_comments(text: str) -> str:
+    """Return a layer with its leading provenance comments removed, for a human page that names them."""
+    return re.sub(r"\A(?:<!--.*?-->\s*\n)+", "", text, flags=re.S)
+
+
 def load_config(root: Path = ROOT) -> dict:
     """Return `rules.json`, validated for the keys every command needs."""
     config = _read_json(root / CONFIG)
@@ -120,6 +172,11 @@ def load_config(root: Path = ROOT) -> dict:
     unknown = sorted(set(config) - CONFIG_KEYS)
     if unknown:
         raise RulesError(f"unknown key in {CONFIG}: {', '.join(unknown)}")
+    mode = config.get("stack_profile", "upstream")
+    if mode not in STACK_PROFILE_MODES:
+        raise RulesError(
+            f"stack_profile in {CONFIG} is '{mode}'; it is one of {', '.join(STACK_PROFILE_MODES)}"
+        )
     return config
 
 
@@ -280,37 +337,123 @@ def inventory(root: Path, target: dict) -> str:
     return "".join(parts)
 
 
-def render_body(root: Path, config: dict, manifest: dict) -> tuple[str, list[str]]:
-    """Return the shared rule body and its warnings."""
+def render_layers(root: Path, config: dict, manifest: dict) -> tuple[list[dict], list[str]]:
+    """Return every layer of the copy in render order, with its machine text and its human text."""
     params = resolve_params(config, manifest)
     core = core_rules(root, manifest)
     declared, warnings = overrides(root, config, manifest, core)
-    stack = stack_text(root, config)
-    parts = [HEADER.format(upstream=config["upstream"], ref=config["ref"], stack=config["stack"])]
+    layers: list[dict] = []
     for rule, (label, text) in core.items():
         if rule in declared:
             entry = declared[rule]
-            parts.append(
-                f"\n---\n<!-- from {label}; overridden, approved at {entry['approved']} -->\n\n"
-                f"{entry['text'].strip()}\n\n"
-                f"<!-- overridden: {rule} by {entry['by']} ({entry['approved']}) -->\n"
-            )
+            marker = f"<!-- overridden: {rule} by {entry['by']} ({entry['approved']}) -->"
+            body = f"{marker}\n{_substitute_override(entry['text'], params).strip()}"
+            note = f"overridden, approved at {entry['approved']}"
+            source = f"{label}, overridden by {entry['by']} ({entry['approved']})"
         else:
-            parts.append(f"\n---\n<!-- from {label} -->\n\n{_substitute(text, params)}\n")
-    parts.append(
-        f"\n---\n<!-- from {_label(root / STACK_PATH, root)} ({config['stack']}) -->\n\n{_substitute(stack, params)}\n"
-    )
-    for directory in (GROUP_DIR, LOCAL_DIR):
+            body = _substitute(text, params).strip()
+            note = None
+            source = label
+        layers.append({
+            "slug": f"core-{rule}", "group": "core", "rule": rule, "label": label,
+            "source": source, "note": note, "machine": body, "human": body,
+        })
+    stack = _substitute(stack_text(root, config), params).strip()
+    stack_label = _label(root / STACK_PATH, root)
+    layers.append({
+        "slug": f"stack-{config['stack']}", "group": "stack", "rule": "stack",
+        "label": stack_label, "source": stack_label, "note": None,
+        "machine": stack, "human": stack,
+    })
+    for directory, group in ((GROUP_DIR, "group"), (LOCAL_DIR, "local")):
         for path in sorted((root / directory).glob("*.md")):
-            parts.append(f"\n---\n<!-- from {_label(path, root)} -->\n\n{path.read_text(encoding='utf-8').strip()}\n")
+            body = path.read_text(encoding="utf-8").strip()
+            label = _label(path, root)
+            layers.append({
+                "slug": f"{group}-{path.stem}", "group": group, "rule": path.stem,
+                "label": label, "source": label, "note": None,
+                "machine": body, "human": body,
+            })
+    return layers, warnings
+
+
+def check_budgets(config: dict, layers: list[dict], body: str) -> None:
+    """Fail when one layer, or the whole body, is over the budget that keeps every copy small."""
+    budgets = {**DEFAULT_BUDGETS, **(config.get("budgets") or {})}
+    totals: dict[str, int] = {}
+    for layer in layers:
+        totals[layer["group"]] = totals.get(layer["group"], 0) + len(layer["machine"])
+    for name in ("core", "stack", "local", "group"):
+        if name in budgets and totals.get(name, 0) > budgets[name]:
+            raise RulesError(
+                f"the {name} layer is {totals[name]} characters; its budget is {budgets[name]}"
+            )
+    if "total" in budgets and len(body) > budgets["total"]:
+        raise RulesError(f"the rendered body is {len(body)} characters; its budget is {budgets['total']}")
+
+
+def render_body(root: Path, config: dict, manifest: dict) -> tuple[str, list[str]]:
+    """Return the shared machine body and its warnings."""
+    layers, warnings = render_layers(root, config, manifest)
+    parts = [HEADER.format(upstream=config["upstream"], ref=config["ref"], stack=config["stack"])]
+    for layer in layers:
+        provenance = f"<!-- from {layer['label']}"
+        provenance += f"; {layer['note']} -->" if layer["note"] else " -->"
+        parts.append(f"\n{provenance}\n\n{layer['machine']}\n")
     return "".join(parts), warnings
+
+
+def _prose_for(root: Path, label: str) -> Path:
+    """Return the prose file that belongs to a layer, whether or not it exists."""
+    return root / PROSE_DIR / f"{Path(label).stem}.md"
+
+
+def render_human(root: Path, config: dict, manifest: dict) -> tuple[dict[Path, str], list[str]]:
+    """Return one page per rule file, holding the rule and the prose kept out of the machine copy."""
+    layers, warnings = render_layers(root, config, manifest)
+    directory = Path((config.get("human") or {}).get("dir", str(HUMAN_DIR)))
+    outputs: dict[Path, str] = {}
+    index = [
+        "<!-- GENERATED FILE. Do not edit by hand. -->\n",
+        "<!-- Rebuild: python scripts/rules.py render -->\n\n",
+        "# Rules, for a person\n\n",
+        "One page per rule file. Each page carries the rules as an agent reads them, followed by the\n",
+        "explanation kept out of the machine copy, so a rule and its reasoning sit together.\n\n",
+        "| Page | Rule file | Rule | Characters |\n",
+        "| --- | --- | --- | --- |\n",
+    ]
+    for layer in layers:
+        prose_path = _prose_for(root, layer["label"])
+        prose = prose_path.read_text(encoding="utf-8") if prose_path.is_file() else ""
+        parts = [
+            "<!-- GENERATED FILE. Do not edit by hand. -->\n",
+            f"<!-- Source of truth: {layer['source']}"
+            + (f" and {_label(prose_path, root)}" if prose else "")
+            + ".\n     Change a rule there, then run: python scripts/rules.py render -->\n\n",
+            f"{_strip_comments(layer['human'])}\n",
+        ]
+        if prose.strip():
+            parts.append(f"\n## How it works\n\n{_strip_heading(prose).strip()}\n")
+        content = "".join(parts)
+        name = f"{layer['slug']}.md"
+        outputs[root / directory / name] = content
+        index.append(f"| [{name}]({name}) | `{layer['label']}` | {layer['rule']} | {len(content)} |\n")
+    outputs[root / directory / "README.md"] = "".join(index)
+    return outputs, warnings
+
+
+def _strip_heading(text: str) -> str:
+    """Return the text without its first level-1 heading, which the page carries at the top."""
+    return re.sub(r"\A#\s+.*\n", "", text, count=1)
 
 
 def render_targets(root: Path = ROOT) -> tuple[dict[Path, str], list[str]]:
     """Return the expected content of every generated file, and the warnings raised on the way."""
     config = load_config(root)
     manifest = load_upstream(root)
-    body, warnings = render_body(root, config, manifest)
+    layers, warnings = render_layers(root, config, manifest)
+    body, _ = render_body(root, config, manifest)
+    check_budgets(config, layers, body)
     outputs: dict[Path, str] = {}
     for target in targets(config):
         variant = target.get("variant", "rules")
@@ -324,6 +467,8 @@ def render_targets(root: Path = ROOT) -> tuple[dict[Path, str], list[str]]:
         if limit is not None and len(content) > limit:
             raise RulesError(f"{target['path']} is {len(content)} characters; limit is {limit}")
         outputs[root / target["path"]] = content
+    human, _ = render_human(root, config, manifest)
+    outputs.update(human)
     return outputs, warnings
 
 
@@ -351,7 +496,13 @@ def check(root: Path = ROOT) -> tuple[list[str], list[str]]:
     except RulesError as error:
         return [str(error)], []
     problems = vendored_problems(root, manifest)
-    if not manifest.get("profile"):
+    mode = load_config(root).get("stack_profile", "upstream")
+    if mode == "local":
+        warnings.append(
+            f"note: {STACK_PATH} is this copy's own layer (stack_profile: local); "
+            "keep it to commands and versions"
+        )
+    elif not manifest.get("profile"):
         warnings.append(f"warning: {STACK_PATH} is hand-written; propose it upstream as a profile")
     for path, content in outputs.items():
         label = _label(path, root)
@@ -420,9 +571,15 @@ def sync(root: Path = ROOT, ref: str | None = None) -> list[str]:
             files[_label(destination, root)] = _sha256(destination)
         stack = config["stack"]
         stack_path = root / STACK_PATH
+        prose_path = root / PROFILE_PROSE / "stack.md"
         profile = None
+        owned = config.get("stack_profile", "upstream") == "local"
         previous = _read_json(root / MANIFEST_PATH) if (root / MANIFEST_PATH).is_file() else {}
-        if stack in manifest.get("profiles", []):
+        if owned:
+            # The copy's own layer: the profile is a starting point it has already corrected, and
+            # re-vendoring it would replace commands the repository really runs with the tag's.
+            profile = previous.get("profile")
+        elif stack in manifest.get("profiles", []):
             source_file = source / "profiles" / f"{stack}.md"
             if not source_file.is_file():
                 raise RulesError(f"the upstream lists the profile {stack} but ships no file for it")
@@ -430,6 +587,11 @@ def sync(root: Path = ROOT, ref: str | None = None) -> list[str]:
             shutil.copyfile(source_file, stack_path)
             files[_label(stack_path, root)] = _sha256(stack_path)
             profile = f"profiles/{stack}.md"
+            source_prose = source / "prose" / f"{stack}.md"
+            if source_prose.is_file():
+                prose_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source_prose, prose_path)
+                files[_label(prose_path, root)] = _sha256(prose_path)
         elif stack_path.is_file() and previous.get("profile"):
             # The old profile described a different stack; a hand-written one is the group's own file.
             stack_path.unlink()

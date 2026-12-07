@@ -1,6 +1,6 @@
 {
   "upstream": "https://github.com/amesclar/ai-rules",
-  "ref": "v0.2.4",
+  "ref": "v0.2.12",
   "stack": "python-react",
   "params": {
     "project_key": "SCRUM",
@@ -39,5 +39,14 @@
       }
     }
   ],
-  "overrides": []
+  "overrides": [],
+  "human": {
+    "dir": "docs/rules"
+  },
+  "budgets": {
+    "core": 14000,
+    "stack": 6500,
+    "local": 8000,
+    "total": 28000
+  }
 }

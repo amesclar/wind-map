@@ -13,6 +13,7 @@ map, the REST route table and a quick start. Everything with more detail lives h
 | [chart-render.md](chart-render.md) | The shared chart maths: the barb, colour-scale and tier modules, and how both apps consume them |
 | [operations.md](operations.md) | Running the deployed service: health and readiness checks, logs, monitoring, alerts |
 | [product-requirements.md](product-requirements.md) | The requirements record: every capability with the ticket that added it and how it is built |
+| [rules/](rules/README.md) | The rule files, for a person: one generated page per layer, each carrying the rules an agent reads plus the explanation kept out of the machine copy |
 
 Release notes are one file per version in [../release-notes/](../release-notes/), and the README
 screenshot is [screenshot.png](screenshot.png).
