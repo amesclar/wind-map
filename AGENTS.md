@@ -1,5 +1,5 @@
 <!-- GENERATED FILE. Do not edit by hand. -->
-<!-- Source of truth: the .rules/ layers (core at https://github.com/amesclar/ai-rules v0.2.4, stack python-react, then group and local).
+<!-- Source of truth: the .rules/ layers (core at https://github.com/amesclar/ai-rules v0.2.11, stack python-react, then group and local).
      Change a rule there, then run: python scripts/rules.py render -->
 
 # Project rules for AI coding tools
@@ -7,7 +7,6 @@
 You must follow every rule below for every task, without waiting to be asked. Every agent tool this
 repository supports reads the same generated body.
 
----
 <!-- from .rules/core/01-git.md -->
 
 <!-- rule: git -->
@@ -24,13 +23,19 @@ placeholders from `rules.json`; it does not rewrite them.
 - **Then wait for direction.** Do not implement, branch or change files for that ticket until the user
   explicitly says to proceed (for example "implement SCRUM-123" or "go ahead").
 - **Name the owning repository in the tracker's system field.** A ticket carries the repository its change
-  lands in, in the field the tracker keeps for it (`System` in Jira), and the value is one the field
-  already offers. Read the field's options before the write: if the owning repository has no option,
-  stop, say which option is missing and which repository needs it, and leave the field unset. Do not
-  invent the option, create it, substitute a near match or fall back to a retired one; a person adds the
-  option in the tracker's field configuration first, and the value is set once it exists.
-- **The value comes from the ticket, not from the checkout.** The repository is the one that owns the code
-  the ticket changes; the repository the working copy happens to be is not evidence of it.
+  lands in, in the field the tracker keeps for it (`System` in Jira), using a value the field already
+  offers. Read its options before the write: if the repository has none, stop, name the missing option and
+  the repository that needs it, and leave the field unset — a person adds it in the tracker's field
+  configuration first. Never invent the option, create it, substitute a near match or reuse a retired one.
+- **The value comes from the ticket, not from the checkout:** the owning repository is the one whose code
+  the ticket changes, not the one the working copy happens to be.
+- **A change that spans repositories gets one ticket per repository,** never one ticket merged in
+  several: each carries its own `System` value, its own estimate and its own acceptance criteria, written
+  against that repository's copy of the work.
+- **One repository keeps one ticket.** The floor is one per repository touched; it is not a reason to
+  split single-repository work.
+- **The umbrella stays open until every child is Done.** List each child and its estimate on an unpointed
+  epic, and close it only after a read of its children shows all of them Done.
 - **The ticket appears in the branch, the commit and the pull request.** The project key is
   `SCRUM`.
 - **Branch naming:** `feature/SCRUM-123-<description>` or `fix/SCRUM-123-<description>`,
@@ -72,7 +77,6 @@ placeholders from `rules.json`; it does not rewrite them.
   is not done, say so before starting and ask how to proceed.
 - **Say what you unblocked.** When you finish a ticket, name the tickets it blocked in your summary.
 
----
 <!-- from .rules/core/02-tests.md -->
 
 <!-- rule: tests -->
@@ -87,8 +91,8 @@ The policy here is stack-blind. Which command runs is the stack profile's busine
   repository whose gate commands are unknown is not finished, whatever the code looks like.
 - **Run the same checks CI runs before you push.** The commands come from the stack profile
   (`.rules/stack.md`), not from memory.
-- **Branch protection is the enforcement.** `develop` and `master` require the checks to pass;
-  do not push through them and do not use an administrator bypass without asking.
+- **Branch protection is the enforcement:** `develop` and `master` require the checks to pass,
+  and nothing is pushed through them.
 - **Fix findings; do not hide them.** Never make a check pass by disabling it, lowering a coverage
   threshold or adding a blanket suppression. A suppression needs a one-line reason next to it, in the
   code or the config.
@@ -107,7 +111,6 @@ The policy here is stack-blind. Which command runs is the stack profile's busine
   the same command in both places with different flags.
 - **A profile that names no gates cannot satisfy this rule,** and there is no profile that can excuse it.
 
----
 <!-- from .rules/core/03-docs.md -->
 
 <!-- rule: docs -->
@@ -125,7 +128,6 @@ The policy here is stack-blind. Which command runs is the stack profile's busine
   and every relative link and image path resolves. The repository's documentation rule names the pages
   and the size limit.
 
----
 <!-- from .rules/core/04-review.md -->
 
 <!-- rule: review -->
@@ -167,21 +169,26 @@ CI gates the release, the review produces tickets.
 - **Read the override list.** Once a quarter, read every override in `rules.json`; an override nobody can
   explain any more is a rule waiting to be written upstream or dropped.
 
----
 <!-- from .rules/core/05-release.md -->
 
 <!-- rule: release -->
 # Releases and versions
 
 - **One source for the version.** A `VERSION` file holds plain semver `MAJOR.MINOR.PATCH` with no `v`.
-  Nothing else is the version.
-- **Keep the manifests in sync with it** using the mechanism the stack profile names. A test fails when
-  they disagree, and the version is never hardcoded in code or markup: the build reads the file.
+  Nothing else is the version, and it starts at `0.0.0`: it is the version of record, not the version a
+  running build reports.
+- **A build reports its commit.** The version an app reports is `VERSION` plus `-` plus the short hash
+  of the commit it was built from — `0.0.0-<hash>` before the first release, `1.2.3-<hash>` after it.
+  The hash is the build's `GIT_SHA` argument when the build sets one, otherwise
+  `git rev-parse --short HEAD` from the checkout, and when there is neither the reported version is
+  plain `VERSION`: no hash is invented. A health endpoint and anything the interface displays report
+  the composed value; nothing writes it back into `VERSION`.
+- **Keep the manifests in sync with it** using the mechanism the stack profile names, with a test that
+  fails when they disagree. The version is never hardcoded in code or markup: the build reads the file.
 - **Release notes for every release,** one file per version, covering features, fixes, performance and
   rules, committed with the version bump. A release whose notes are missing is not a release.
 - **Tag from the release branch,** `v` plus the contents of `VERSION`, with the notes as the tag message.
-- **Dependency updates ride the next release.** They merge into `develop` like any other change, and
-  `develop` deploys nothing.
+- **Dependency updates ride the next release:** they merge into `develop` like any other change.
 - **A security fix may go straight to production:** cherry-pick the bump onto a
   `fix/SCRUM-123-<description>` branch from `master`, open the pull request against
   `master`, and cut a patch release so the image tag and the health endpoint stay traceable.
@@ -192,8 +199,7 @@ CI gates the release, the review produces tickets.
   production changes. A deploy from anywhere else is asked for by name, and the repository's deployment
   rule says where that is allowed.
 
----
-<!-- from .rules/stack.md (python-react) -->
+<!-- from .rules/stack.md -->
 
 <!-- profile: python-react -->
 <!-- coverage-gates: backend, frontend -->
@@ -211,7 +217,7 @@ cd frontend && npm run lint && npm run typecheck && npm run test:coverage
 ```
 
 When dependencies change, add `pip-audit -r requirements.txt`, `pip-audit -r requirements-dev.txt` and
-`npm audit --audit-level=high`. Run every command CI runs before you push.
+`npm audit --audit-level=high`.
 
 ## Tests
 
@@ -233,80 +239,91 @@ When dependencies change, add `pip-audit -r requirements.txt`, `pip-audit -r req
 - Frontend: `package.json` and its lockfile are the pins; install with the lockfile and audit the whole
   tree, development tooling included.
 
+## Shared web tools
+
+The two web surfaces wind-map built are released in
+[`amesclar/repo-tools`](https://github.com/amesclar/repo-tools), and this profile has both halves. Copy
+them at their tags and pin the copy rather than writing the feature again (SCRUM-653).
+
+- **The copyable version badge** — `copyable_version`, tag `copyable-version-v0.1.0`. It shows
+  `v<version>` beside the app title in the toolbar and copies that version with the client details a
+  ticket needs: the timezone and the browser, plus any field the app supplies. The app passes the
+  version it already displays (the one `VERSION` plus the commit hash compose) and its own fields, so
+  the tool owns no version source.
+- **The feedback dialog and its router** — `feedback`, tag `feedback-v0.1.0`. `web/` holds the
+  control and the dialog: the control sits in the toolbar's upper right, beside the settings control,
+  and its `aria-label` is `Send feedback`. `api/` holds the FastAPI router, mounted as
+  `app.include_router(build_router(settings_loader=...))`, where the loader is this repository's
+  wiring and nothing else: it hands the tool its tracker project key, its labels, its per-address and
+  global caps, its request caps and its proxy rules. The tool owns the form rules, the attachments and
+  the tracker write; the app's own fields (a map zoom, a record id) travel in the tool's `extra`
+  object and land on the issue as their own lines. `GET /api/feedback` answers whether the deployment
+  is configured, so the UI hides the control rather than offering a form that cannot work.
+- **A copy is pinned, never edited.** Record `repo`, `tag`, `path` and `sha256` for every copied file
+  in `tools.lock`, and make a CI step refetch the tagged file and compare the hash with it, so an edit
+  without a tag bump fails review. Both tools' `README.md` carry the wiring each half needs, and
+  `ONBOARDING.md` step 11 has the lock entry and the CI step.
+
 ## Image
 
 - The image is built from the lockfiles, scanned (Trivy; fixable HIGH and CRITICAL fail the build), runs
   as a non-root user, and a smoke test proves it answers on its health endpoint before the scan runs.
 
----
 <!-- from .rules/local/container.md -->
 
 # Local container and the running image (this repository)
 
 - **Rebuild after every merge and every version bump,** so user verification happens on
   http://localhost:5005: `zsh -ic './scripts/rebuild-container.sh'`. A non-interactive shell never reads
-  `~/.zshrc`, so the script must run through the user's interactive shell to see `CARTO_API_KEY`, the
-  Jira variables and the feedback limits (SCRUM-262). Build details: the `rebuild-container` skill.
+  `~/.zshrc`, so the script runs through the user's interactive shell to see `CARTO_API_KEY`, the Jira
+  variables and the feedback limits (SCRUM-262). Build details: the `rebuild-container` skill.
 - **Verify the environment survived:** after the rebuild, `GET /api/config` must still report
   `feedback_enabled: true` and a non-empty CARTO key. A rebuild that answers
-  `{"carto_api_key":"","feedback_enabled":false}` has lost them; fix it and say so instead of calling the
-  build verified.
+  `{"carto_api_key":"","feedback_enabled":false}` has lost them; fix it, and say so rather than calling
+  the build verified.
 - **The running version carries the build hash (SCRUM-159):** the navbar badge and `GET /api/health` show
   `X.Y.Z-<short-hash>`, while `VERSION`, `package.json` and the tags stay `X.Y.Z`. A build for user
   testing bumps `PATCH` with no notes and no tag: it is not a release.
-- **Kiro rebuilds it after every task** through `.kiro/hooks/rebuild-wind-map.json`. Freebuff has no
-  project hooks, so there the rebuild is the rule above, run by hand.
+- **Kiro rebuilds it after every task** through `.kiro/hooks/rebuild-wind-map.json`; Freebuff has no
+  project hooks, so there it is the rule above, run by hand.
 
----
 <!-- from .rules/local/deployment.md -->
 
 # Deployment here is Google Cloud and deliberate (SCRUM-223)
 
-- **What counts:** anything that reaches the running Google Cloud service or its image registry — the
+- **What counts:** anything that reaches the running Google Cloud service or its image registry - the
   `deploy-cloud-run.yml` workflow, `gcloud builds submit`, `gcloud run deploy` and a manual push to
   Artifact Registry.
 - **Only from `master`, and only for a release:** a `develop` merge rebuilds the local container
-  (`scripts/rebuild-container.sh`) and stops there. Production changes when `develop` is merged into
-  `master` for a version bump.
-- **Exception — user testing:** a feature may be deployed from its own branch only when the user asks for
-  it and names the branch. Trigger it from the Actions tab (`workflow_dispatch`); its `VERSION-<sha>` tag
+  (`scripts/rebuild-container.sh`) and stops there.
+- **Exception - user testing:** a feature may be deployed from its own branch only when the user asks for
+  it and names the branch, triggered from the Actions tab (`workflow_dispatch`); its `VERSION-<sha>` tag
   keeps that build identifiable, and the next release replaces it.
 - **Never** add an automatic deploy trigger for `develop` or a feature branch, and never deploy a branch
   the user did not name.
 - **Report** every Google Cloud deploy in the summary, with the branch and the image tag.
-- **The deployed service is part of the review:** `GET /api/config` on it still reports the CARTO key and
-  the feedback flags, and the smoke test after a deploy proves the app answers.
+- **The deployed service is part of the review:** `GET /api/config` still reports the CARTO key and the
+  feedback flags, and the smoke test after a deploy proves the app answers.
 
----
 <!-- from .rules/local/documentation.md -->
 
 # Documentation shape (this repository)
 
-The core rules say documentation moves with the code. These are the paths and the format here.
+The core rules say documentation moves with the code. These are the paths and the shape here.
 
 - **`docs/product-requirements.md` is unnumbered `# ` sections in file order:** the requirement in prose,
-  then its `+` implementation notes, each naming the ticket that added it. Keep that shape and exactly
-  these titles, and keep each one on a single line so the documentation test can find it:
-  - the request itself: `summary`, `weather data`, `map data`, `location`, `data presentation`;
-  - one section per feature: `ocean currents`, `ocean waves`, `tides in the pop-ups`, `nautical seamarks`, `nautical paper chart`, `CHS chart`, `Seamap base style`, `B.C. depth context`, `satellite clouds`;
-  - the cross-cutting sections: `data persistence`, `units`, `ui design`, `containerization`, `quality and security checks`, `access control`, `database replication`, `cloud infrastructure`, `self-hosted Open-Meteo fallback`, `shared weather layer`, `deployment`, `deployment trigger`, `versioning`, `git and code layout`, `testing and documentation`, `performance`.
+  then its `+` implementation notes, each naming the ticket that added it. A new capability joins the
+  matching group as a new section rather than adding a group, and `pytest backend/tests/test_docs.py`
+  fails when a `# ` heading is not one of the titles it asserts - the test holds the list, so the titles
+  are corrected there and the page follows.
+- **The README is the front page and stays under 15 KB:** what the app is, the screenshot, the
+  architecture map, the REST route table, a quick start and links. Detail goes to `docs/`, which
+  `docs/README.md` indexes; every document listed there is linked from it, and every relative link and
+  image path resolves.
+- **The documentation tests are the gate:** `pytest backend/tests/test_docs.py` holds the page shape,
+  the index, the README size and every relative link; `backend/tests/test_version.py` the version trail
+  and `backend/tests/test_requirements_sync.py` the compiled pins.
 
-  A new capability gets its own section in the matching group, not a new top-level group, and `pytest
-  backend/tests/test_docs.py` fails when a `# ` heading is not in this list.
-- **Where a document lives (SCRUM-362):** the README is the front page and stays under 15 KB: what the
-  app is, the screenshot, the architecture map, the REST route table, a quick start and links. Detail
-  goes to `docs/`: the feature walkthrough to `docs/features.md`, route parameters and limits to
-  `docs/api.md`, running and hosting to `docs/deployment.md`, local setup, tests, CI and releases to
-  `docs/development.md`, the deployed-service runbook to `docs/operations.md`, and the requirements
-  record to `docs/product-requirements.md`. `docs/README.md` indexes the set, and every document it lists
-  must be linked from it. Add a new page to that index rather than growing the README, and keep every
-  relative link and image path resolving.
-- **The documentation tests are the gate:** `pytest backend/tests/test_docs.py` checks the architecture
-  map, the REST route table, the requirements section list, the documentation index, the README size and
-  every relative link; `backend/tests/test_version.py` checks the version trail and
-  `backend/tests/test_requirements_sync.py` the compiled pins.
-
----
 <!-- from .rules/local/jira.md -->
 
 # Jira writes, links and estimates (this repository)
@@ -316,86 +333,58 @@ holds this repository's mechanics.
 
 - **Every write goes through the agent's own account:** issue, comment, transition, link, attachment,
   estimate and resolution all use `python scripts/jira_agent.py` (`create`, `comment`, `transition`,
-  `set`, `link`, `attach`, `myself`), so the history shows what the agent did. Do not write through
-  the Jira integration, which acts as the human account.
-- **Screenshots and logs (SCRUM-535):** attach them with
-  `attach <KEY> --file <path> [--name <name>]`. It uploads one file to the issue as the agent
-  account and prints the attachment ids, so evidence goes through the same path as the report.
-- **Reads** (search, get issue, permissions) may use the integration tools.
+  `set`, `link`, `attach`, `myself`), so the history shows what the agent did. Do not write through the
+  Jira integration, which acts as the human account; reads may use it.
+- **Screenshots and logs (SCRUM-535):** attach them with `attach <KEY> --file <path> [--name <name>]`. It
+  uploads as the agent account, so evidence goes through the same path as the report.
 - **Credentials (SCRUM-313):** the token is read from `FREEBUFF_JIRA_KEY`, or from the variable named with
-  `--key-variable` — use `KIRO_JIRA_KEY` when Kiro is the tool writing, so each bot authors its own
+  `--key-variable` - use `KIRO_JIRA_KEY` when Kiro is the tool writing, so each bot authors its own
   writes. Never write a token, or part of one, into the repository, a command line, a log or a ticket.
-- **Check the identity:** `python scripts/jira_agent.py myself` (with `--key-variable KIRO_JIRA_KEY` for
-  the second) prints the account a key belongs to; do that before claiming who authored something.
+  `python scripts/jira_agent.py myself` prints the account a key belongs to; check it before claiming
+  who authored something.
 - **The environment matters:** a non-interactive agent shell does not read the profile, so run it as
   `zsh -ic 'python scripts/jira_agent.py …'`, through the project venv when the shell's `python` is older
   than 3.14.
-- **Errors:** the script prints one line naming the rejected fields and exits non-zero; it never prints
-  the token or Jira's response body. Its docstring documents the rest.
-- **Story points** live in Jira's "Story point estimate" field, `customfield_10016` — not "Story Points".
-  Set it on create or with `set --fields '{"customfield_10016": <n>}'`.
-- **Issue types:** `Story`, `Task` and `Epic` are accepted; `Feature` fails with
-  `Jira returned 400: issuetype`.
-- **Dependency links:** `Blocks` (the blocker is the `inwardIssue`, the blocked ticket the `outwardIssue`,
-  so the blocked ticket shows "is blocked by") and `Relates` for loose or parallel connections; hierarchy
-  is the parent field. Create the tickets, then the links, then verify with `getJiraIssue` or
-  `issue in linkedIssues(SCRUM-117)`.
+- **Story points** live in `customfield_10016`, the "Story point estimate" field, not "Story Points": set
+  it on create or with `set --fields '{"customfield_10016": <n>}'`. `Story`, `Task` and `Epic` are
+  accepted; `Feature` fails with `Jira returned 400: issuetype`.
 - **Unclear writes:** ask before recalling a token or rewriting a description; a comment is the cheap way
   to correct the record.
 
----
 <!-- from .rules/local/quality-gates.md -->
 
 # Quality gates here (this repository)
 
-The core rules set the policy; the `python-react` profile sets the commands. These are this repository's
-current numbers and jobs.
+The core rules set the policy and the `python-react` profile sets the commands. These are this
+repository's numbers and jobs.
 
 - **Coverage baselines (SCRUM-349):** as of 2026-11-29 the backend measures 97.30% against a `fail_under`
   of 97 in `.coveragerc`, and the frontend 94.31 / 87.37 / 93.25 / 96.04 across statements / branches /
-  functions / lines against 94 / 87 / 93 / 96 in `vitest.config.ts`. Both gates sit at the baseline
-  rounded down, so they fail on a drop instead of tolerating one.
-- **The end-to-end suite (SCRUM-352)** covers what jsdom cannot reach — real Leaflet initialisation, tile
-  layers, the canvas capture behind PNG export and the base-map export restrictions — in
-  `frontend/e2e/`, run by `cd frontend && npm run e2e` (Chromium only, network stubbed, throwaway
-  database). Its CI job is non-blocking until it has a stable green history; make it required in branch
-  protection then, and remove the flag at the same time. A red E2E stops a merge by rule even
-  though branch protection cannot require it yet: the merge gate wants every check green, E2E
-  included, and the job writes its outcome, ticket and failing specs into the run summary, so a
-  failure is visible on an otherwise green run (SCRUM-425).
+  functions / lines against 94 / 87 / 93 / 96 in `vitest.config.ts`. Both sit at the baseline rounded
+  down, so they fail on a drop instead of tolerating one.
+- **The end-to-end suite (SCRUM-352)** covers what jsdom cannot reach - real Leaflet initialisation, tile
+  layers, the canvas capture behind PNG export and the base-map export restrictions - in `frontend/e2e/`,
+  run by `cd frontend && npm run e2e`. Its CI job is non-blocking until it has a stable green history; a
+  red E2E still stops a merge by rule, because the merge gate wants every check green.
 - **Dev tooling is audited too (SCRUM-419):** a high or critical advisory in `requirements-dev.txt` or in
-  the npm development tree fails CI rather than waiting for Dependabot.
-- **The rule files have their own test:** `backend/tests/test_ai_rules_sync.py` runs
-  `python scripts/rules.py check` plus the cases the design named (a hand-edited vendored file, an
-  unapproved override, an unknown stack) on a throwaway copy.
+  the npm development tree fails CI rather than waiting for Dependabot.- **`packages/weather-core` is gated on its own:** `ruff check packages/weather-core`,
+  `ruff format --check packages/weather-core` and `pytest packages/weather-core/tests`, installed from
+  its own pins (`pip install "./packages/weather-core[test]"`), because it is a package with its own
+  release rather than part of the backend tree the profile's commands cover.
 
----
 <!-- from .rules/local/tooling.md -->
 
 # Rules plumbing in this repository (wind-map)
 
-- **The `.rules/` layers are the source of truth.** `.rules/core/*.md` is vendored byte-identical from
-  the upstream `ai-rules` repository at the tag `rules.json` names, `.rules/stack.md` is the
-  `python-react` profile, `.rules/group/*.md` holds the development group's own rules and
-  `.rules/local/*.md` the rules only this repository needs. Do not edit `.rules/core` or
-  `.rules/stack.md`: `python scripts/rules.py check` fails when they differ from the pinned tag.
-- **The upstream is published (SCRUM-422).** https://github.com/amesclar/ai-rules is the one source of
-  the core and the profiles, and its `v*` tags are protected. There is no copy of it in this tree
-  (SCRUM-426): change a rule upstream, then pin the new tag with `sync`.
+- **Change the layer that owns the rule, and nothing else.** `.rules/core/*.md` is vendored byte-identical
+  at the tag `rules.json` names and `.rules/stack.md` is the `python-react` profile: neither is edited
+  here, and `python scripts/rules.py check` fails when either differs from the pin. This repository's own
+  rules live in `.rules/local/`, and what a rule needs beyond the rule itself goes in `.rules/prose/`.
 - **One generator, every target.** `python scripts/rules.py render` writes `AGENTS.md`, `GEMINI.md`,
   `.config/antigravity/instructions.md`, `.kiro/steering/00-project-rules.md` and `.freebuff/rules.md`
-  from `rules.json`. A pytest test fails when one is stale, so a rule change never lands without them.
-- **Pinning a new upstream tag:** `python scripts/rules.py sync vX.Y.Z` vendors it and rewrites every
-  target; review the diff as a rule change, because that is what it is.
-- **Check before pushing:** `python scripts/rules.py check` — it also fails on a hand-edited vendored
-  file, an override upstream did not open, a parameter below its floor and a stack with no profile.
-- **Kiro reads only `.kiro/steering/`,** so that directory holds one generated file and nothing else.
-- **Freebuff** reads up to 64,000 characters of `.freebuff/rules.md`, which carries the same body plus the
-  workflow inventory: the skills in `.agents/skills/` and the Kiro post-task hook. The limit is checked on
-  every render. Do not copy skills into `.freebuff/skills/`; Freebuff already loads `.agents/skills/`.
+  from `rules.json`, and rebuilds the pages under `docs/rules/`. A pytest test fails when a target is
+  stale. Do not edit a generated file: change the layer and render.
+- **Pinning a new upstream tag** is `python scripts/rules.py sync vX.Y.Z`, reviewed as the rule change it
+  is; `check` is the gate before a push.
 - **A workflow is a skill.** `.agents/skills/<name>/SKILL.md` explains how to do something and stays
   tool-neutral; these rules say what must be done.
-- **Overrides are data, not edits.** A rule the upstream marks `overridable` can be replaced in
-  `rules.json` with `rule`, `text`, `by`, `approved` (the link that approved it) and `base_sha` (the hash
-  of the core file when it was approved); the rendered file then carries
-  `<!-- overridden: <rule> by <by> (<approved>) -->`. Strengthen what the core says; never weaken it.
