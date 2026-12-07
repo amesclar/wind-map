@@ -1,7 +1,10 @@
 # Python lint and format settings (SCRUM-108).
 line-length = 120
 target-version = "py314"
-extend-exclude = [".venv", "frontend", "data"]
+# `scripts/rules.py` is the AI-rules generator, vendored byte-identical at the tag `rules.json` names
+# (SCRUM-764). Reformatting it would make the copy differ from the pin, so lint and format are skipped
+# for it rather than the file being edited to suit this repository's line length.
+extend-exclude = [".venv", "frontend", "data", "scripts/rules.py"]
 
 [lint]
 # E/W pycodestyle, F pyflakes, I import order, B bugbear, S bandit (security),
