@@ -137,7 +137,7 @@ COPY --from=frontend-builder /build/dist /app/static
 
 # Copy backend application and app version (SCRUM-91)
 COPY backend /app/backend
-# The feedback tool copied at feedback-v0.2.0 (SCRUM-652): `import feedback.api` resolves from
+# The feedback tool copied at feedback-v0.2.1 (SCRUM-652): `import feedback.api` resolves from
 # PYTHONPATH=/app, and tools.lock pins these bytes.
 COPY feedback /app/feedback
 COPY VERSION /app/VERSION

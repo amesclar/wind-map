@@ -1,6 +1,6 @@
 """The feedback tool's settings, built from this app's own configuration (SCRUM-652).
 
-The tool at `feedback/api` is copied verbatim from `feedback-v0.2.0` and pinned in `tools.lock`; it
+The tool at `feedback/api` is copied verbatim from `feedback-v0.2.1` and pinned in `tools.lock`; it
 takes its settings through a loader the app supplies. The loader below is the wiring, and it keeps
 wind-map's values: its SCRUM default project, its one label, its per-address and global caps, its
 request and body caps and its proxy rules. Nothing site-specific is compiled into the copied tree.

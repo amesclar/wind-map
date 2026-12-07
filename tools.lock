@@ -25,7 +25,7 @@
   },
   "feedback": {
     "repo": "amesclar/repo-tools",
-    "tag": "feedback-v0.2.0",
+    "tag": "feedback-v0.2.1",
     "files": {
       "feedback/api/__init__.py": {
         "sha256": "26d0e3dafa9c98aaa054ab7ed0ec52a7cb08376d122c8af5a7e6202bc7182fca",
@@ -60,7 +60,7 @@
         "copy": "frontend/src/vendor/feedback/FeedbackButton.tsx"
       },
       "feedback/web/src/FeedbackDialog.tsx": {
-        "sha256": "7bafd733ccd5618421890be97d642b5db86b1503d441e47f9cd1934dc15eea44",
+        "sha256": "9b7540b9fb5a10ce5899ab9fb3ee8940546f65f0e3c6968daa339ef32518615a",
         "copy": "frontend/src/vendor/feedback/FeedbackDialog.tsx"
       },
       "feedback/web/src/api.ts": {
