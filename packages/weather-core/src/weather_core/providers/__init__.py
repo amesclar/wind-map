@@ -1,9 +1,11 @@
-"""Provider adapters: Open-Meteo's transport, its response parsers, the marine parsers and tides.
+"""Provider adapters: Open-Meteo's transport, its response parsers, the marine parsers, tides
+and the CO-OPS current predictions.
 
 The 1 km land mask is `weather_core.providers.land`, imported as a module because its calls take
 the application's asset path.
 """
 
+from weather_core.providers.currents import COOPS_URL, current_params, parse_currents
 from weather_core.providers.marine import (
     CURRENT_VARIABLES,
     WAVE_LAND_WARNING,
@@ -29,6 +31,7 @@ from weather_core.providers.open_meteo import (
 from weather_core.providers.tides import MLLW_DATUM, MSL_DATUM, derive_extremes, stamp, window_hours
 
 __all__ = [
+    "COOPS_URL",
     "CURRENT_VARIABLES",
     "MLLW_DATUM",
     "MSL_DATUM",
@@ -37,6 +40,7 @@ __all__ = [
     "CoverageError",
     "QuotaExceededError",
     "current_hour_value",
+    "current_params",
     "current_value",
     "derive_extremes",
     "distance_km",
@@ -44,6 +48,7 @@ __all__ = [
     "drop_snapped",
     "forecast_params",
     "get_json",
+    "parse_currents",
     "parse_wave_series",
     "quota_reset_at",
     "retry_delay",
