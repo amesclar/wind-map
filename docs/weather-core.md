@@ -48,6 +48,7 @@ SCRUM-692 keeps wind-map's exact strings (decision D1) while the planner can use
 | `providers/forecast.py` | Pure parsing of a response into samples |
 | `providers/marine.py` | Current-vector and wave parsers, the snapped-cell rule and the all-zero wave policy (SCRUM-696) |
 | `providers/tides.py` | The three-day tide window, the datum constants and the parabola-refined extremes (SCRUM-696) |
+| `providers/currents.py` | The CO-OPS `currents_predictions` request and parser: the signed `Velocity_Major` and the station's flood/ebb axis (SCRUM-716) |
 | `providers/land.py` | The 1 km GLOBE land mask loader; the application passes its asset path |
 | `policy/models.py` | The model catalogue type and the horizon helpers |
 | `policy/window.py` | The forecast-hour rule, raising `TimeWindowError` instead of a 422 |
@@ -88,12 +89,22 @@ The package also owns the two providers both applications had written twice:
   `derive_extremes` refines a high or low with a three-point parabola. A `TideSample` (and every
   `TideExtreme`) requires a `datum`; `MSL_DATUM` and `MLLW_DATUM` name the two the applications
   use, and no height is ever converted between them.
+- **One current-prediction parser (SCRUM-716).** `current_params` builds the CO-OPS
+  `currents_predictions` datagetter query in GMT and knots for one station and depth bin, and
+  `parse_currents` reads `current_predictions.cp` into a set and a drift: the sign of
+  `Velocity_Major` chooses the station's published `meanFloodDir` (positive) or `meanEbbDir`
+  (negative), and the magnitude is the drift. The recorded payloads carry no instantaneous
+  `Direction`. The five San Juan stations, their bins, the 20 nm radius and the two-station
+  vector blend stay with the planner, because that is its policy rather than the provider's.
 - **One land mask loader.** `providers/land.py` reads the packed GLOBE asset the application
   supplies, fails open and logs once when it cannot. The 1.3 MB binary stays in wind-map's tree.
 
 ## Tests and parity
 
-The package has its own suite under `packages/weather-core/tests/`. The extraction is gated by
+The package has its own suite under `packages/weather-core/tests/`. The CO-OPS provider is
+checked against the weekend's recorded station PUG1703 payload in
+`packages/weather-core/tests/fixtures/`, whose expected samples are the planner's own, so the
+parse is proven without the network (SCRUM-716). The extraction is gated by
 `backend/tests/test_weather_parity.py`, whose five goldens were captured before the move: the model
 list, a cold point forecast, the cached point forecast, a grid and the rows both caches write. They
 must match field for field, precision included.
@@ -109,8 +120,9 @@ package with the repository's ruff settings.
 ## Installing from git
 
 ```bash
-pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.2.0#subdirectory=packages/weather-core"
+pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.2.1#subdirectory=packages/weather-core"
 ```
 
 `weather-core-v0.1.0` is the extraction SCRUM-693 pins; `weather-core-v0.2.0` adds the shared
-marine and tide providers of SCRUM-696.
+marine and tide providers of SCRUM-696; `weather-core-v0.2.1` adds the CO-OPS harmonic-current
+provider of SCRUM-716, which the planner pins next.

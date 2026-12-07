@@ -37,6 +37,7 @@ clear `RuntimeError` inside one instead of starting a second loop.
 | `providers/forecast.py` | Pure parsing of an Open-Meteo response into samples |
 | `providers/marine.py` | Current-vector and wave parsers, the land-snapped rule and the all-zero wave policy (SCRUM-696) |
 | `providers/tides.py` | The three-day tide window, datum constants and the parabola-refined extremes (SCRUM-696) |
+| `providers/currents.py` | The CO-OPS harmonic-current request and parser: signed `Velocity_Major`, set from the station's flood/ebb axis (SCRUM-716) |
 | `providers/land.py` | The 1 km GLOBE land mask loader; the application supplies the asset path |
 | `policy/models.py` | The model catalogue type and the horizon helpers |
 | `policy/window.py` | The forecast-hour rule, without FastAPI |
@@ -60,5 +61,5 @@ The suite runs on Python 3.12 and on the interpreter wind-map's image uses (`pyt
 ## Installing from git
 
 ```bash
-pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.2.0#subdirectory=packages/weather-core"
+pip install "weather-core @ git+https://github.com/amesclar/wind-map@weather-core-v0.2.1#subdirectory=packages/weather-core"
 ```

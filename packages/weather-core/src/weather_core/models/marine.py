@@ -20,6 +20,15 @@ class CurrentVector:
 
 
 @dataclass(frozen=True)
+class CurrentSample:
+    """One hourly current prediction: the direction it sets towards, and its drift (SCRUM-716)."""
+
+    time: datetime
+    set_deg: float
+    drift_knots: float
+
+
+@dataclass(frozen=True)
 class WaveValue:
     """One wave value and the Marine model cell it came from (SCRUM-263)."""
 
