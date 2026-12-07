@@ -23,7 +23,6 @@ import logging
 import math
 import sqlite3
 import time
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -35,6 +34,16 @@ from backend.app.services.land_mask import is_land
 from backend.app.services.model_info import floor_hour
 from backend.app.services.time_window import hour_key
 from backend.app.units import coord_key
+from weather_core.models.marine import WaveValue
+from weather_core.providers.marine import (
+    distance_km as distance_km,  # re-exported: the tests and the legend label use it
+)
+from weather_core.providers.marine import (
+    drop_land,
+    drop_snapped,
+    wave_hour_value,
+    wave_value,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,32 +58,10 @@ SPEC = marine_grid.MarineSpec(
     label="waves",
     value_columns=("wave_height_m", "wave_direction_deg", "wave_period_s"),
 )
-EARTH_RADIUS_KM = 6371.0088
-
-
-@dataclass(frozen=True)
-class WaveValue:
-    """A wave value and the marine model cell it came from."""
-
-    latitude: float
-    longitude: float
-    height_m: float
-    direction_deg: float
-    period_s: float
-
-
 # A cached value with its cell, or None when the point has no waves there (inland / outside the
-# wave model, or a snapped cell too far from the request).
+# wave model, or a snapped cell too far from the request). The value and the distance rule come
+# from weather-core (SCRUM-696).
 Value = WaveValue | None
-
-
-def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Great-circle distance in kilometres (haversine)."""
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    d_phi = phi2 - phi1
-    d_lambda = math.radians(lon2 - lon1)
-    a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
-    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
 
 
 def land_tolerance_km(lat_step_deg: float, lon_step_deg: float, centre_lat: float) -> float:
@@ -110,17 +97,17 @@ async def get_grid_waves(
         return _points_from(points, cached, hour)
 
     if at is None:
-        fetched = await marine_grid.fetch_current(SPEC, missing, _wave_value)
-        values = _drop_on_land(_drop_snapped(fetched, missing, tolerance_km))
+        fetched = await marine_grid.fetch_current(SPEC, missing, wave_value)
+        values = drop_land(drop_snapped(fetched, missing, tolerance_km), is_land)
         marine_grid.store(SPEC, missing, values, hour, now, _unpack)
         for point, value in zip(missing, values, strict=True):
             cached[coord_key(*point)] = value
         return _points_from(points, cached, hour)
 
     # One response already carries the whole UTC day, so cache every hour of it (SCRUM-166).
-    series = await marine_grid.fetch_hourly(SPEC, missing, at, at, _hour_value)
+    series = await marine_grid.fetch_hourly(SPEC, missing, at, at, wave_hour_value)
     for series_hour, values in series.items():
-        kept = _drop_on_land(_drop_snapped(values, missing, tolerance_km))
+        kept = drop_land(drop_snapped(values, missing, tolerance_km), is_land)
         marine_grid.store(SPEC, missing, kept, series_hour, now, _unpack)
     requested = hour_key(at)
     if requested not in series:
@@ -148,10 +135,10 @@ async def get_point_waves(
     missing_days = sorted({hour_key(moment)[:10] for moment in wanted if hour_key(moment) not in cached})
     for day in missing_days:
         day_start = datetime.fromisoformat(day).replace(tzinfo=UTC)
-        series = await marine_grid.fetch_hourly(SPEC, [(lat, lon)], day_start, day_start, _hour_value)
+        series = await marine_grid.fetch_hourly(SPEC, [(lat, lon)], day_start, day_start, wave_hour_value)
         stamp = time.time()
         for series_hour, values in series.items():
-            values = _drop_on_land(_drop_snapped(values, [(lat, lon)], tolerance_km))
+            values = drop_land(drop_snapped(values, [(lat, lon)], tolerance_km), is_land)
             marine_grid.store(SPEC, [(lat, lon)], values, series_hour, stamp, _unpack)
     if missing_days:
         cached = marine_grid.read_series(SPEC, lat, lon, wanted_hours, time.time(), _cached_value)
@@ -202,70 +189,6 @@ def _points_from(
             period_s=value.period_s,
             time=None if hour == "current" else hour,
         ),
-    )
-
-
-def _drop_snapped(
-    values: list[Value],
-    points: list[tuple[float, float]],
-    tolerance_km: float,
-) -> list[Value]:
-    """Null values whose cell is farther than `tolerance_km` from the requested point.
-
-    The wave models answer an inland request with their nearest sea cell. Half the grid spacing
-    (or the fixed point tolerance) is the line between "a coastal node answered by the cell that
-    covers it" and "an inland node borrowing water from somewhere else".
-    """
-    result: list[Value] = []
-    for value, (lat, lon) in zip(values, points, strict=True):
-        if value is None:
-            result.append(None)
-            continue
-        if distance_km(lat, lon, value.latitude, value.longitude) > tolerance_km:
-            result.append(None)
-            continue
-        result.append(value)
-    return result
-
-
-def _drop_on_land(values: list[Value]) -> list[Value]:
-    """Null values whose model cell is land (SCRUM-263).
-
-    The cell is where the arrow is drawn, and the wave models' mask is coarse enough to put one on
-    a narrow island (Whidbey Island, in the spike). The distance filter cannot see that: the cell
-    is close, it is simply not sea, so every surviving cell is tested against the 1 km land mask.
-    """
-    return [None if value is not None and is_land(value.latitude, value.longitude) else value for value in values]
-
-
-def _value(height: object, direction: object, period: object, cell: tuple[float, float]) -> Value:
-    """A value at its model cell, or None when the API has no wave for that point or hour."""
-    if height is None or direction is None or period is None:
-        return None
-    return WaveValue(
-        latitude=cell[0],
-        longitude=cell[1],
-        height_m=float(height),  # type: ignore[arg-type]
-        direction_deg=float(direction),  # type: ignore[arg-type]
-        period_s=float(period),  # type: ignore[arg-type]
-    )
-
-
-def _wave_value(current: dict, cell: tuple[float, float]) -> Value:
-    """One live value from a `current` block."""
-    return _value(current.get("wave_height"), current.get("wave_direction"), current.get("wave_period"), cell)
-
-
-def _hour_value(hourly: dict, index: int, cell: tuple[float, float]) -> Value:
-    """One value at `index` of an `hourly` block."""
-    height = hourly.get("wave_height") or []
-    direction = hourly.get("wave_direction") or []
-    period = hourly.get("wave_period") or []
-    return _value(
-        height[index] if index < len(height) else None,
-        direction[index] if index < len(direction) else None,
-        period[index] if index < len(period) else None,
-        cell,
     )
 
 

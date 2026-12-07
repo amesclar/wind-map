@@ -109,7 +109,7 @@ export function buildTideBlockHtml(
   ].join('');
   return `
     <div style="margin-top: 6px; font-size: 11px; color: #cbd5e1;">
-      <div style="font-weight: 600; color: #cbd5e1; margin-bottom: 2px;">Tide · above MSL</div>
+      <div style="font-weight: 600; color: #cbd5e1; margin-bottom: 2px;">Tide · above ${escapeHtml(tide.datum.toUpperCase())}</div>
       <div style="display: grid; grid-template-columns: 12px auto auto 1fr; column-gap: 4px; align-items: baseline; color: #cbd5e1;">
         ${rows}
       </div>

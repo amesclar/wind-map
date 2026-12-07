@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "weather-core"
-version = "0.1.0"
+version = "0.2.0"
 description = "Shared Open-Meteo transport, parsing and policy for wind-map and the race planner"
 readme = "README.md"
 requires-python = ">=3.12"
