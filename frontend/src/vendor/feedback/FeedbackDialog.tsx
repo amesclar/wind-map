@@ -253,25 +253,36 @@ export function FeedbackDialog({ open, onClose, appVersion, extra, endpoint = DE
         <p data-testid="feedback-version">Version {appVersion}</p>
         {status === 'sent' && <p role="status">Thanks: your report was filed.</p>}
         {status === 'failed' && <p role="alert">The report could not be filed ({failure}).</p>}
-        <div>
+        {/* One row at the dialog's end: dismiss, then commit, with the sent-state Done beside Send.
+            The DOM order is Close → Send so the tab order still reads dismiss, then commit. */}
+        <div
+          data-testid="feedback-actions"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            gap: '0.5rem',
+          }}
+        >
           <button ref={closeButton} type="button" onClick={onClose}>
             Close
           </button>
           <button type="submit" disabled={status === 'sending' || subject === '' || comments === ''}>
             {status === 'sending' ? 'Sending…' : 'Send'}
           </button>
+          {status === 'sent' && (
+            <button
+              type="button"
+              onClick={() => {
+                reset();
+                onClose();
+              }}
+            >
+              Done
+            </button>
+          )}
         </div>
-        {status === 'sent' && (
-          <button
-            type="button"
-            onClick={() => {
-              reset();
-              onClose();
-            }}
-          >
-            Done
-          </button>
-        )}
       </form>
     </div>
   );

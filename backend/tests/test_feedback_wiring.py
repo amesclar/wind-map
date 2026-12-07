@@ -1,6 +1,6 @@
 """The feedback route as wind-map wires it (SCRUM-652).
 
-The tool copied at `feedback-v0.2.0` owns the form rules, the caps, the attachments and the Jira
+The tool copied at `feedback-v0.2.1` owns the form rules, the caps, the attachments and the Jira
 write, and its own suite proves them in repo-tools. What is this app's, and what these tests keep, is
 the mounting: the same `/api/feedback` paths, the loader that hands the tool wind-map's SCRUM project,
 its one label and its caps, the `extra` object the map zoom travels in, and the `/api/config` flag.
