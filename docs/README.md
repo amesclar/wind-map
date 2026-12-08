@@ -1,10 +1,12 @@
 # Documentation
 
 The [README](../README.md) is the front page: what the app is, the screenshot, the architecture
-map, the REST route table and a quick start. Everything with more detail lives here.
+decisions, a top-level layout map, the REST route table and a quick start. Everything with more
+detail lives here.
 
 | Document | What it covers |
 | :--- | :--- |
+| [code-map.md](code-map.md) | Every module the documentation test expects to find, grouped by the directory that owns it |
 | [features.md](features.md) | Every feature, in the words the UI uses: models, overlays, exports, quota handling |
 | [api.md](api.md) | Route parameters, the `time` limits, per-client rate limits and upstream failure modes |
 | [deployment.md](deployment.md) | Docker, the CARTO and Google keys, Litestream, Google Cloud Run, the self-hosted Open-Meteo fallback |
