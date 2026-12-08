@@ -23,117 +23,58 @@ Open **[http://localhost:5005](http://localhost:5005)**.
 
 ## Architecture
 
+Six decisions; each names the page that owns its detail.
+
+- **One container serves the API and the page.** A multi-stage build compiles the Vite bundle, then an
+  Alpine image runs FastAPI, which answers `/api/*` and serves the built single page. It deploys as one
+  Cloud Run service from `cloudbuild.yaml`, and `/api/ready` reports each dependency — the database,
+  the land mask, the Litestream replica and the Open-Meteo quota — rather than a bare `200`
+  ([docs/deployment.md](docs/deployment.md), [docs/operations.md](docs/operations.md)).
+- **SQLite is the whole store, and its replica is the backup.** Every table lives in
+  `/app/data/wind_map.db` behind versioned migrations, and the container's entrypoint restores from
+  the GCS replica before the app starts ([docs/deployment.md](docs/deployment.md)).
+- **Cache before fetch, and spend is capped.** A saved location, a point and a grid-day each have
+  their own cache in the same database, so a repeated request never bills Open-Meteo twice; the quota
+  is counted and shown, per-client limits guard the upstream routes, and a self-hosted fallback can
+  take over when the free tier runs dry ([docs/api.md](docs/api.md), [docs/deployment.md](docs/deployment.md)).
+- **Two shared packages, consumed and never forked.** `packages/weather-core` holds transport,
+  providers, policy and cache behind a `Profile` seam, and `packages/chart-render` the barb, colour-scale
+  and tier maths; this app and sailboat-race-routing consume them, so neither may learn a wind-map route
+  or a React type ([docs/weather-core.md](docs/weather-core.md), [docs/chart-render.md](docs/chart-render.md)).
+- **A copied tool arrives at a tag, not by hand.** `feedback/` and `frontend/src/vendor/` are verbatim
+  copies pinned in `tools.lock` with their sha256, and a workflow refetches each at its tag rather than
+  letting a local edit drift ([tools.lock](tools.lock)).
+- **No accounts, and no key in the browser.** Saved locations are public and read-only — seeded at
+  startup or inserted directly — while the CARTO, Google and NOAA credentials stay in the server's
+  configuration; `/api/config` hands out a description of what is enabled, not the secrets
+  ([docs/api.md](docs/api.md), [docs/deployment.md](docs/deployment.md)).
+
+## Layout
+
+Top level only; each directory's own README or `docs/` owns the detail, and
+[docs/code-map.md](docs/code-map.md) names every module the documentation test expects to find.
 
 ```
 wind-map/
-├── Dockerfile                   # Multi-stage build (Node build -> Python deps -> Alpine runtime)
-├── cloudbuild.yaml              # Native amd64 image for the manual Cloud Run deploy
-├── litestream.yml               # One GCS replica of /app/data/wind_map.db
-├── requirements.in / .txt       # Pinned runtime dependencies (pip-compile)
-├── requirements-dev.in / .txt   # Pinned test tools
-├── VERSION                      # Release version, shown in the navbar and /api/health
-├── docs/screenshot.png          # Screenshot shown above
-├── release-notes/               # One notes file per release (x-x-x.md)
-├── feedback/                    # The feedback tool copied at feedback-v0.2.1 (api/), pinned in tools.lock
-├── tools.lock                   # Every copied tool: repo, tag, path and sha256; tools-pin.yml refetches them
-├── scripts/                     # rebuild-container.sh (local container), rules.py (renders the generated
-│                                # generated AI rule files), jira_agent.py (agent Jira writes),
-│                                # gcp-provision.sh, open-meteo-fallback.sh & open-meteo-fallback-startup.sh
-│                                # (self-hosted fallback VM), build-land-mask.py (the bundled mask asset),
-│                                # docker-entrypoint.sh (Litestream restore, then the app)
-├── .rules/                      # AI coding rules: vendored core, stack profile, group and local layers
-├── rules.json                   # Pinned upstream tag, stack, parameters, targets and overrides
-├── .kiro/steering/              # the generated Kiro copy of the rules
-├── packages/weather-core/       # Shared weather layer (SCRUM-692): transport, providers, policy, cache
-├── packages/chart-render/       # Shared chart maths (SCRUM-697): barbs, colour scale, current and wave tiers
-├── backend/
-│   ├── app/
-│   │   ├── main.py              # FastAPI application, /api/health, /api/ready, /api/config & static server
-│   │   ├── config.py            # Settings and timeouts; re-exports the catalogue and the limits below
-│   │   ├── open_meteo_config.py # The configurable Open-Meteo bases and provider timeouts (SCRUM-264)
-│   │   ├── model_catalogue.py   # The selectable models, their horizons and publication clocks
-│   │   ├── limits.py            # Grid size, request chunking and the marine horizons
-│   │   ├── database.py          # All table definitions, versioned migrations (PRAGMA user_version) & seed
-│   │   ├── locations_repo.py    # Data access for saved locations
-│   │   ├── dependencies.py      # Shared query params (model validation, timezone)
-│   │   ├── net.py               # The real client address behind the Cloud Run proxy
-│   │   ├── feedback_settings.py # The copied feedback tool's settings, from this app's config (SCRUM-652)
-│   │   ├── units.py             # Unit conversions & cache-key rounding
-│   │   ├── models.py            # Pydantic data schemas
-│   │   ├── data/                # land_mask_1km.bin.z, the bundled GLOBE land mask
-│   │   ├── routers/             # API endpoints (locations, weather, grid, quota, currents, waves, tides,
-│   │   │                        # geocode, map) plus errors.py, the shared failure helpers
-│   │   └── services/            # open_meteo.py (shared HTTP client, retries, quota reset),
-│   │                            # weather_service.py (cache → fetch → parse → store), forecast_parser.py
-│   │                            # (pure parsing), forecast_cache.py (saved-location, point & grid-day
-│   │                            # caches), grid_weather_service.py, grid_weather_cache.py (its SQLite
-│   │                            # read/write) & grid_box.py (bbox maths),
-│   │                            # currents_service.py, waves_service.py & marine_grid.py (marine grid &
-│   │                            # point series), land_mask.py (GLOBE 1 km mask), tide_service.py,
-│   │                            # geocode_service.py, nws.py & nws_parser.py (NOAA NDFD), model_info.py &
-│   │                            # model_availability.py (run times, horizons, published runs),
-│   │                            # time_window.py (forecast-hour validation), open_meteo_usage.py (spent
-│   │                            # calls), rate_limit.py (per-client limits on the upstream routes),
-│   │                            # google_maps.py (Map Tiles sessions),
-│   │                            # readiness.py (/api/ready: database, land mask, replica, quota)
-│   └── tests/                   # Backend pytest suite (conftest.py fixtures, factories.py builders)
-└── frontend/
-    ├── src/
-    │   ├── components/          # Navbar, MapView, WindOverlay, WindColorOverlay, WindColorLegend, WindBarb,
-    │   │                        # CurrentOverlay, MapLegend, WaterCurrentChevron, WaveOverlay, WaveArrow,
-    │   │                        # ForecastTimeSelector, AutocompleteDropdown, MapExportControl, MapExportDialog
-    │   │                        # and its fields (ExportModeField, ExportRangeFields, ExportFormatFields,
-    │   │                        # ExportRangeStatus, ExportTimesFields, mapExportOptions.ts),
-    │   │                        # MapNotices.tsx (the notice stack over the map), locationMarker.ts (the
-    │   │                        # saved-location icon and pop-up),
-    │   │                        # MapSettingsModal and its sections (MapSettingsBaseMap, MapSettingsCartoKey,
-    │   │                        # MapSettingsLayers, mapSettingsSchema, mapSettingsControls,
-    │   │                        # mapSettingsTheme), AppDialogs (the five dialogs App opens), PreferencesModal,
-    │   │                        # QuotaWarningDialog, OfflineNotice (the offline bar, SCRUM-522),
-    │   │                        # mapTiles.ts (the base-map table), mapChartSources.ts (NOAA, CHS and Seamap),
-    │   │                        # mapOverlays.ts (seamarks and NONNA depth), mapGoogle.ts (the satellite
-    │   │                        # session) and seamapLayer.ts (the lazily imported MapLibre style)
-    │   ├── hooks/               # useMapInstance.ts (the Leaflet map, its zoom and the export registration),
-    │   │                        # useSavedLocationMarkers.ts (markers, fly-to, pop-up tide),
-    │   │                        # useSettings.ts (map settings, unit preferences, timezone), useLocations.ts,
-    │   │                        # useForecast.ts (useAllWeather), useWindGrid.ts, useCurrentGrid.ts (240 h
-    │   │                        # guard, abort, silent failure), useWaveGrid.ts, useMapExport.ts (capture &
-    │   │                        # ranges), useBaseLayers.ts (bases, chart, seamarks & depth), useDataRefresh.ts,
-    │   │                        # useModelAvailability.ts, useSlowLink.ts (Save-Data and 2G, SCRUM-520),
-    │   │                        # useVisualViewport.ts (the shell fills the visible window, SCRUM-393),
-    │   │                        # useWindowScrollPin.ts (holds the page at the top around the dialog, SCRUM-404),
-    │   │                        # useLocalStorageState.ts, useLatest.ts, useOnline.ts (the browser's
-    │   │                        # online state, SCRUM-522)
-    │   ├── api/                 # Typed API client (one request() helper, ApiError, quota parsing)
-    │   ├── utils/               # units.ts (display formatting), forecastWindow.ts (selector maths),
-    │   │                        # mapExport.ts (image header/legend/name), captureMap.ts (composition),
-    │   │                        # captureDom.ts (tiles & capture filter), captureChrome.ts (header/legend/footer),
-    │   │                        # captureReadiness.ts (what an export waits for), download.ts (encode & save),
-    │   │                        # pdfExport.ts (PDF page fitting), exportRange.ts (range planning),
-    │   │                        # rangeCapture.ts (per-hour capture), rangeOutput.ts (ZIP & multi-page PDF),
-    │   │                        # windColorScale.ts (shared gradient stops), windBarb.ts (feather maths),
-    │   │                        # currentTiers.ts & waveTiers.ts (tier tables behind glyphs and legends),
-    │   │                        # tideBlock.ts, popupPlacement.ts, refreshHint.ts, preloadReload.ts,
-    │   │                        # clientInfo.ts (the layout line a feedback ticket carries), html.ts,
-    │   │                        # geolocation.ts (startup position with its timeout)
-    │   ├── vendor/              # The two shared tools, copied verbatim at their tags and pinned in tools.lock
-    │   │                        # (SCRUM-652): copyable_version/ (the version badge and its report) and
-    │   │                        # feedback/ (the dialog, its endpoint client and the attachment rules)
-    │   ├── test/                # Shared Leaflet mock, fixtures, test setup, msw/ (the API handlers)
-    │   ├── assets/              # icon artwork
-    │   ├── constants.ts         # Defaults, timezone list, storage keys
-    │   ├── types.ts             # TypeScript interfaces
-    │   ├── version.ts           # Injected __APP_VERSION__
-    │   └── App.tsx              # Wires the hooks to the components
-    ├── appVersion.ts            # Reads VERSION and GIT_SHA for the build
-    ├── package.json             # React, Leaflet, MapLibre, TailwindCSS, Vite
-    └── vite.config.ts           # Dev proxy configuration
+├── backend/            FastAPI service: app/ (routers, services, migrations) and the pytest suite
+├── frontend/           React, Vite, Leaflet and Tailwind: components, hooks, utils, the typed api client
+├── packages/           weather-core and chart-render, shared with sailboat-race-routing
+├── docs/               every long document, indexed in docs/README.md
+├── feedback/           the feedback tool copied at feedback-v0.2.1 (api/), pinned in tools.lock
+├── release-notes/      one notes file per release (x-x-x.md)
+├── scripts/            container rebuild, rules render, Jira writes, GCP provisioning, land mask, entrypoint
+├── .rules/             AI coding rules: vendored core, stack profile, group and local layers
+├── .kiro/steering/     the generated Kiro copy of the rules
+├── Dockerfile          multi-stage build: Node bundle, then Python dependencies, then an Alpine runtime
+├── cloudbuild.yaml     native amd64 image for the manual Cloud Run deploy
+├── litestream.yml      one GCS replica of /app/data/wind_map.db
+├── requirements.in     pinned runtime dependencies (pip-compile), with requirements-dev.in for tests
+├── VERSION             release version, shown in the navbar and /api/health
+├── rules.json          pinned upstream tag, stack, parameters, targets and overrides
+└── tools.lock          every copied tool: repo, tag, path and sha256; tools-pin.yml refetches them
 ```
 
-
 ---
-
-## REST API Reference
 
 ## REST API Reference
 
@@ -175,5 +116,6 @@ upstream failure modes are in [docs/api.md](docs/api.md).
 - [docs/development.md](docs/development.md) — local setup, tests, the CI checks, versioning, AI coding rules
 - [docs/operations.md](docs/operations.md) — health checks, logs, monitoring and alerts for the deployed service
 - [docs/product-requirements.md](docs/product-requirements.md) — the requirements record, one section per capability
+- [docs/code-map.md](docs/code-map.md) — every module the documentation test expects to find, by directory
 - [docs/README.md](docs/README.md) — the documentation index
 - [release-notes/](release-notes/) — release notes, one file per version

@@ -2,7 +2,7 @@
 
 The README review in SCRUM-340 found a phantom `docker-compose.yml`, two of nine scripts and four
 undocumented routes, all of which had passed CI because nothing read the docs. These tests are the
-guard: they fail when the architecture map, the REST API table or the requirements section list
+guard: they fail when the code map, the layout map, the REST API table or the requirements section list
 drift from the code they describe, when a model's horizon or a release note goes missing, and when
 a link in `README.md` or `docs/` points at nothing (SCRUM-362).
 """
@@ -18,13 +18,15 @@ README = ROOT / "README.md"
 DOCS = ROOT / "docs"
 FEATURES = DOCS / "features.md"
 REQUIREMENTS = DOCS / "product-requirements.md"
+CODE_MAP = DOCS / "code-map.md"
 # The README is the front page; detail belongs in docs/ (SCRUM-362).
 README_LIMIT_BYTES = 15_000
 # The documentation shape lives in the rules' local layer, not in the core (SCRUM-421).
 DOCUMENTATION_PROSE = ROOT / ".rules" / "prose" / "documentation.md"
 DOCUMENTATION_RULE = ROOT / ".rules" / "local" / "documentation.md"
 
-# What the product is made of: every module here belongs in the README's architecture map.
+# What the product is made of: every module here belongs in docs/code-map.md, not on the front page
+# (SCRUM-835: the README tree was 112 of 179 lines and the page sat at 14,499 of 15,000 bytes).
 MODULE_GLOBS = (
     "backend/app/*.py",
     "backend/app/routers/*.py",
@@ -76,34 +78,34 @@ def normalise(path: str) -> str:
     return PARAMETER.sub("{}", path.split("?", 1)[0]).rstrip("/")
 
 
-def architecture_tree() -> str:
-    """The fenced tree under `## Architecture`."""
+def layout_tree() -> str:
+    """The fenced tree under `## Layout`, which is where the README draws paths now."""
     text = readme()
-    start = text.index("## Architecture")
+    start = text.index("## Layout")
     return text[start:].split("```", 2)[1]
 
 
-def test_every_production_module_is_in_the_architecture_map():
-    text = readme()
+def test_every_production_module_is_in_the_code_map():
+    text = CODE_MAP.read_text(encoding="utf-8")
     missing = sorted(
         str(path.relative_to(ROOT))
         for pattern in MODULE_GLOBS
         for path in ROOT.glob(pattern)
         if not path.name.endswith((".test.ts", ".test.tsx")) and path.stem not in NOT_A_MODULE and path.stem not in text
     )
-    assert missing == [], f"Name these in the README architecture map: {missing}"
+    assert missing == [], f"Name these in docs/code-map.md: {missing}"
 
 
-def architecture_tree_entries() -> list[str]:
-    """Every top-level file or directory the README's tree draws."""
-    return [entry.rstrip("/") for entry in TOP_LEVEL_TREE_ROW.findall(architecture_tree())]
+def layout_tree_entries() -> list[str]:
+    """Every top-level file or directory the README's layout tree draws."""
+    return [entry.rstrip("/") for entry in TOP_LEVEL_TREE_ROW.findall(layout_tree())]
 
 
-def test_architecture_tree_lists_only_paths_that_exist():
-    entries = architecture_tree_entries()
-    assert entries, "the README architecture map lists no top-level entries"
+def test_layout_lists_only_paths_that_exist():
+    entries = layout_tree_entries()
+    assert entries, "the README layout map lists no top-level entries"
     missing = sorted(entry for entry in entries if not (ROOT / entry).exists())
-    assert missing == [], f"The README architecture map lists paths that are not in the repo: {missing}"
+    assert missing == [], f"The README layout map lists paths that are not in the repo: {missing}"
 
 
 def rest_table_rows() -> list[tuple[str, str]]:
