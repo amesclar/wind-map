@@ -43,7 +43,7 @@ cyclonedx-python-lib==11.12.0
     # via pip-audit
 defusedxml==0.7.1
     # via py-serializable
-fastapi==0.165.0
+fastapi==0.168.1
     # via
     #   -c requirements.txt
     #   -r requirements.in
@@ -62,7 +62,7 @@ httptools==0.9.0
     # via
     #   -c requirements.txt
     #   uvicorn
-httpx==0.28.1
+httpx==0.29.0
     # via
     #   -c requirements.txt
     #   -r requirements.in
@@ -135,7 +135,7 @@ python-dotenv==1.2.4
     # via
     #   -c requirements.txt
     #   uvicorn
-python-multipart==0.0.34
+python-multipart==0.0.36
     # via
     #   -c requirements.txt
     #   -r requirements.in
@@ -149,7 +149,7 @@ requests==2.34.2
     #   pip-audit
 rich==15.0.0
     # via pip-audit
-ruff==0.17.6
+ruff==0.17.7
     # via -r requirements-dev.in
 sortedcontainers==2.4.0
     # via cyclonedx-python-lib
@@ -177,7 +177,7 @@ typing-inspection==0.4.5
     #   pydantic
 urllib3==2.8.0
     # via requests
-uvicorn==0.54.0
+uvicorn==0.58.0
     # via
     #   -c requirements.txt
     #   -r requirements.in
