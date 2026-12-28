@@ -13,11 +13,16 @@ Built with **FastAPI (Python 3.14)** on the backend and **React + Vite + Leaflet
 ## Quick start
 
 ```bash
-docker build -t wind-map .
-docker run -d -p 5005:5005 -v wind_data:/app/data --name wind-map wind-map
+zsh -ic './scripts/rebuild-container.sh'
 ```
 
-Open **[http://localhost:5005](http://localhost:5005)**.
+The script builds the `wind-map` image, replaces any existing `wind-map` container, keeps the saved
+data in the `wind_data` volume, forwards your `CARTO_API_KEY` and Jira feedback variables from the
+shell, and waits for `/api/health`. Open **[http://localhost:5005](http://localhost:5005)**.
+
+If a `wind-map` container already exists, do not run `docker run --name wind-map`: start it with
+`docker start wind-map`, or remove it first with `docker rm -f wind-map`. Manual `docker run`
+commands and optional settings are in [docs/deployment.md](docs/deployment.md).
 
 ---
 
