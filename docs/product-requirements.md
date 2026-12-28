@@ -325,7 +325,7 @@ the application is deployed publicly on Google Cloud Run and is open: every rout
 
 # database replication (SCRUM-134)
 Litestream keeps SQLite as the only store and continuously replicates `/app/data/wind_map.db` to a private GCS bucket, restoring the database when a new Cloud Run instance starts without one
-+ The runtime image ships the pinned Litestream binary (`0.5.18`, built in the image from its release commit with `golang.org/x/net` and `go-jose` raised to their fixed versions so the image scan stays clean), `litestream.yml` (one `gs` replica whose bucket comes from `LITESTREAM_BUCKET`), and `scripts/docker-entrypoint.sh` as its entrypoint.
++ The runtime image ships the pinned Litestream binary (`0.5.18`, built in the image from its release commit with `golang.org/x/net`, `github.com/klauspost/compress` and `go-jose` raised to their fixed versions so the image scan stays clean, SCRUM-1428), `litestream.yml` (one `gs` replica whose bucket comes from `LITESTREAM_BUCKET`), and `scripts/docker-entrypoint.sh` as its entrypoint.
 + The entrypoint runs Uvicorn directly when `LITESTREAM_BUCKET` is unset, so a local container behaves as before; when it is set it restores with `litestream restore -if-db-not-exists -if-replica-exists`, creates the schema when no replica existed yet (SCRUM-136), and then runs the app under `litestream replicate -exec`, so a shutdown flushes a final frame.
 + Bucket credentials come from the runtime service account's Application Default Credentials (Cloud Run); no key file is stored in the image or the repository. Replication requires a single writer, hence one instance (`--max-instances=1`) and CPU always allocated (`--no-cpu-throttling`).
 

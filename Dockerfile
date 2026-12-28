@@ -70,9 +70,10 @@ CMD ["pytest", "--cov"]
 # Stage 4: Litestream binary (SCRUM-134)
 # ==========================================
 # Built from the pinned upstream release commit rather than the published tarball: that binary
-# embeds golang.org/x/net v0.60.0 and go-jose v4.1.4, which the image scan reports as fixable HIGH
-# advisories (CVE-2026-78661, CVE-2026-116587). Those two modules are raised to their fixed versions
-# here; the release's own code is untouched, and the checkout is checked against the pinned commit.
+# embeds older golang.org/x/net, go-jose and klauspost/compress modules, which the image scan reports
+# as fixable HIGH advisories (CVE-2026-78661, CVE-2026-116587, CVE-2026-116591, CVE-2026-97044;
+# SCRUM-1428). Those modules are raised to their fixed versions here; the release's own code is
+# untouched, and the checkout is checked against the pinned commit.
 FROM golang:1.27-alpine AS litestream-builder
 
 ARG LITESTREAM_VERSION="0.5.18"
@@ -87,7 +88,7 @@ RUN git clone -q --depth 1 --branch "v${LITESTREAM_VERSION}" \
 
 WORKDIR /src
 
-RUN go get golang.org/x/net@v0.62.0 github.com/go-jose/go-jose/v4@v4.1.6 \
+RUN go get golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 github.com/go-jose/go-jose/v4@v4.1.6 \
     && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
        go build -mod=mod -trimpath -ldflags "-s -w -X main.Version=${LITESTREAM_VERSION}" \
        -o /out/litestream ./cmd/litestream
